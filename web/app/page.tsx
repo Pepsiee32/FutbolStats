@@ -143,12 +143,36 @@ export default function HomePage() {
   };
   
   // Stats filters
+  const FORMAT_FILTER_KEY = "futstats:formatFilter";
+
   const [statsFilter, setStatsFilter] = useState<number | "all">("all");
+
+  // Recuperar el formato guardado (se lee tras hidratar para no romper SSR)
+  useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem(FORMAT_FILTER_KEY);
+      if (!saved || saved === "all") return;
+      const n = Number(saved);
+      if ([5, 7, 8, 11].includes(n)) setStatsFilter(n);
+    } catch {
+      // ignorar (Safari privado)
+    }
+  }, []);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(FORMAT_FILTER_KEY, String(statsFilter));
+    } catch {
+      // ignorar
+    }
+  }, [statsFilter]);
   const [statsTypeFilter, setStatsTypeFilter] = useState<"all" | MatchType>("all");
   const [statsSubTab, setStatsSubTab] = useState<"perfil" | "ataque" | "resultados" | "canchas">("perfil");
   
   // Historial filter
-  const [historialFilter, setHistorialFilter] = useState<number | "all">("all");
+  // El formato es compartido entre Inicio, Stats, Logros e Historial
+  const historialFilter = statsFilter;
+  const setHistorialFilter = setStatsFilter;
   const [historialTypeFilter, setHistorialTypeFilter] = useState<"all" | MatchType>("all");
   const [historialSearch, setHistorialSearch] = useState<string>("");
   const [historialDateMode, setHistorialDateMode] = useState<HistorialDateMode>("all");
@@ -331,30 +355,40 @@ export default function HomePage() {
 
   // Estadísticas para la sección de inicio
   const homeStats = useMemo(() => {
-    const totalAssists = items.reduce((acc, m) => acc + (m.assists ?? 0), 0);
-    const totalMVPs = items.filter((m) => m.isMvp).length;
-    const wins = items.filter((m) => m.result === 1).length;
-    const totalMatches = items.length || 1;
+    const scoped =
+      statsFilter === "all" ? items : items.filter((m) => m.format === statsFilter);
+    const totalGoalsScoped = scoped.reduce((acc, m) => acc + (m.goals ?? 0), 0);
+    const totalAssists = scoped.reduce((acc, m) => acc + (m.assists ?? 0), 0);
+    const totalMVPs = scoped.filter((m) => m.isMvp).length;
+    const wins = scoped.filter((m) => m.result === 1).length;
+    const matchesCount = scoped.length;
+    const totalMatches = matchesCount || 1;
     const winRate = (wins / totalMatches) * 100;
 
     // Calcular racha actual (desde el partido más reciente hacia atrás)
     // Los items vienen ordenados por fecha descendente (más reciente primero)
     let currentStreak = 0;
-    for (let i = 0; i < items.length; i++) {
-      if (items[i].result === 1) {
+    for (let i = 0; i < scoped.length; i++) {
+      if (scoped[i].result === 1) {
         currentStreak++;
       } else {
         break; // Si no es victoria, la racha se rompe
       }
     }
 
+    // Últimos 5 resultados, del más antiguo al más reciente
+    const last5 = scoped.slice(0, 5).reverse().map((m) => m.result);
+
     return {
+      matchesCount,
+      totalGoals: totalGoalsScoped,
       totalAssists,
       totalMVPs,
       winRate,
       currentStreak,
+      last5,
     };
-  }, [items]);
+  }, [items, statsFilter]);
 
   // Filtered items for stats
   const filteredItems = useMemo(() => {
@@ -1415,6 +1449,36 @@ export default function HomePage() {
         {/* INICIO */}
         {tab === "inicio" && (
           <>
+            {/* Filtro de formato (compartido con Stats / Logros / Historial) */}
+            <div className="flex overflow-x-auto gap-2 pb-2 mb-3 no-scrollbar">
+              <button
+                type="button"
+                onClick={() => setStatsFilter("all")}
+                className={`px-5 py-2 rounded-full text-[10px] font-black uppercase whitespace-nowrap transition-colors ${
+                  statsFilter === "all" ? "bg-green-500 text-black" : "bg-white/10 text-white"
+                }`}
+              >
+                Global
+              </button>
+              {[5, 7, 8, 11].map((f) => (
+                <button
+                  key={f}
+                  type="button"
+                  onClick={() => setStatsFilter(f)}
+                  className={`px-5 py-2 rounded-full text-[10px] font-black uppercase whitespace-nowrap transition-colors ${
+                    statsFilter === f ? "bg-green-500 text-black" : "bg-white/10 text-white"
+                  }`}
+                >
+                  F{f}
+                </button>
+              ))}
+            </div>
+
+            <p className="mb-3 text-[9px] font-bold uppercase tracking-widest text-gray-500">
+              {homeStats.matchesCount} {homeStats.matchesCount === 1 ? "partido" : "partidos"} ·{" "}
+              {statsFilter === "all" ? "Global" : `F${statsFilter}`}
+            </p>
+
             <div className="grid grid-cols-2 gap-3 mb-6">
               {/* 1. Partidos */}
               <div
@@ -1428,7 +1492,7 @@ export default function HomePage() {
                 <p className="text-[8px] text-gray-500 uppercase font-bold">
                   Partidos
                 </p>
-                <p className="text-2xl font-black">{items.length}</p>
+                <p className="text-2xl font-black">{homeStats.matchesCount}</p>
               </div>
 
               {/* 2. % Victorias */}
@@ -1461,7 +1525,7 @@ export default function HomePage() {
                   Goles
                 </p>
                 <p className="text-2xl font-black" style={{ color: "#22c55e" }}>
-                  {totalGoals}
+                  {homeStats.totalGoals}
                 </p>
               </div>
 
@@ -1514,6 +1578,25 @@ export default function HomePage() {
                 <p className="text-2xl font-black" style={{ color: homeStats.currentStreak > 0 ? "#22c55e" : "#ef4444" }}>
                   {homeStats.currentStreak > 0 ? `🔥 ${homeStats.currentStreak}` : homeStats.currentStreak}
                 </p>
+                <div className="flex items-center justify-center gap-1 mt-1.5">
+                  {homeStats.last5.map((r, i) => {
+                    const chip =
+                      r === 1
+                        ? { label: "V", bg: "rgba(34,197,94,0.9)", color: "#000" }
+                        : r === 0
+                          ? { label: "E", bg: "rgba(255,255,255,0.15)", color: "#e5e7eb" }
+                          : { label: "D", bg: "rgba(239,68,68,0.85)", color: "#fff" };
+                    return (
+                      <span
+                        key={i}
+                        className="w-4 h-4 rounded flex items-center justify-center text-[8px] font-black"
+                        style={{ background: chip.bg, color: chip.color }}
+                      >
+                        {chip.label}
+                      </span>
+                    );
+                  })}
+                </div>
               </div>
             </div>
 
