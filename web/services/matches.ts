@@ -253,6 +253,32 @@ export const matchesApi = {
     };
   },
 
+  renameOpponent: async (fromName: string, toName: string): Promise<number> => {
+    const from = fromName.trim();
+    const to = toName.trim();
+    if (!from || !to) {
+      throw new Error("El nombre del rival es requerido");
+    }
+
+    const { data: { user } } = await supabase.auth.getUser();
+    if (!user) {
+      throw new Error("Debes estar autenticado para editar rivales");
+    }
+
+    const escaped = from.replace(/\\/g, "\\\\").replace(/%/g, "\\%").replace(/_/g, "\\_");
+    const { data, error } = await supabase
+      .from("matches")
+      .update({ opponent: to })
+      .ilike("opponent", escaped)
+      .select("id");
+
+    if (error) {
+      throw new Error(translateError(error.message));
+    }
+
+    return data?.length ?? 0;
+  },
+
   remove: async (id: string): Promise<void> => {
     const { error } = await supabase
       .from("matches")

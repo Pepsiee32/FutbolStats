@@ -73,6 +73,133 @@ function isoToDateString(isoString: string): string {
   return datePart;
 }
 
+function matchYear(m: Match): number | null {
+  const d = isoToDateString(m.date);
+  if (!d || d.length < 4) return null;
+  const y = Number(d.slice(0, 4));
+  return Number.isFinite(y) ? y : null;
+}
+
+function normalizeRivalName(name: string) {
+  return name.trim().replace(/\s+/g, " ");
+}
+
+function rivalsStorageKey(userId: string) {
+  return `futstats:rivals:${userId}`;
+}
+
+const chipClass = (active: boolean) =>
+  `px-5 py-2 rounded-full text-[10px] font-black uppercase whitespace-nowrap transition-colors ${
+    active ? "bg-green-500 text-black" : "bg-white/10 text-white"
+  }`;
+
+function RivalPicker({
+  value,
+  rivals,
+  onChange,
+  onFocusChange,
+  onTooLong,
+}: {
+  value: string;
+  rivals: string[];
+  onChange: (v: string) => void;
+  onFocusChange: (focused: boolean) => void;
+  onTooLong: () => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const query = value.trim().toLowerCase();
+  const filtered = query
+    ? rivals.filter((r) => r.toLowerCase().includes(query))
+    : rivals;
+
+  return (
+    <div className="relative">
+      <div className="flex gap-2">
+        <input
+          type="text"
+          placeholder="Rival"
+          value={value}
+          autoComplete="off"
+          onChange={(e) => {
+            const next = e.target.value;
+            if (next.length <= 50) {
+              onChange(next);
+              setOpen(true);
+            } else {
+              onTooLong();
+            }
+          }}
+          onFocus={() => {
+            onFocusChange(true);
+            if (rivals.length > 0) setOpen(true);
+          }}
+          onBlur={() => {
+            onFocusChange(false);
+            setTimeout(() => setOpen(false), 150);
+          }}
+          maxLength={50}
+          required
+          className="flex-1 min-w-0 bg-white/5 border border-white/10 rounded-xl p-3 text-base outline-none focus:border-green-500"
+          style={{ fontSize: "16px" }}
+        />
+        {rivals.length > 0 && (
+          <button
+            type="button"
+            aria-label="Ver rivales"
+            onMouseDown={(e) => {
+              e.preventDefault();
+              setOpen((v) => !v);
+            }}
+            className="shrink-0 w-12 rounded-xl bg-white/5 border border-white/10 text-gray-300 font-black"
+          >
+            {open ? "▲" : "▼"}
+          </button>
+        )}
+      </div>
+      {open && rivals.length > 0 && (
+        <ul
+          className="absolute left-0 right-0 z-30 mt-1 max-h-48 overflow-y-auto rounded-xl"
+          style={{
+            background: "rgba(10, 25, 10, 0.98)",
+            border: "1px solid rgba(255,255,255,0.12)",
+            boxShadow: "0 8px 24px rgba(0,0,0,0.35)",
+          }}
+        >
+          {filtered.length === 0 ? (
+            <li className="px-3 py-3 text-[12px] text-gray-400">
+              Ningún rival coincide. Se va a crear «{value.trim()}».
+            </li>
+          ) : (
+            filtered.map((r) => (
+              <li key={r}>
+                <button
+                  type="button"
+                  className="w-full text-left px-3 py-2.5 text-sm font-bold hover:bg-white/10"
+                  onMouseDown={(e) => {
+                    e.preventDefault();
+                    onChange(r);
+                    setOpen(false);
+                  }}
+                >
+                  {r}
+                </button>
+              </li>
+            ))
+          )}
+        </ul>
+      )}
+      <p
+        className="text-[9px] mt-1 text-right font-bold"
+        style={{
+          color: value.length >= 50 ? "#ef4444" : value.length >= 45 ? "#fbbf24" : "#6b7280",
+        }}
+      >
+        {value.length} / 50
+      </p>
+    </div>
+  );
+}
+
 function cardBorderByResult(result: number | null) {
   if (result === 1) return "#22c55e"; // win
   if (result === 0) return "#9ca3af"; // draw
@@ -144,20 +271,64 @@ export default function HomePage() {
   
   // Stats filters
   const FORMAT_FILTER_KEY = "futstats:formatFilter";
+  const TYPE_FILTER_KEY = "futstats:typeFilter";
+  const SEASON_FILTER_KEY = "futstats:seasonFilter";
+  const RIVAL_FILTER_KEY = "futstats:rivalFilter";
 
   const [statsFilter, setStatsFilter] = useState<number | "all">("all");
+  const [statsTypeFilter, setStatsTypeFilter] = useState<"all" | MatchType>("all");
+  const [seasonFilter, setSeasonFilter] = useState<number | "all">("all");
+  const [rivalFilter, setRivalFilter] = useState<string>("all");
+  const [savedRivals, setSavedRivals] = useState<string[]>([]);
+  const [rivalsModalOpen, setRivalsModalOpen] = useState(false);
+  const [newRivalName, setNewRivalName] = useState("");
+  const [editingRival, setEditingRival] = useState<string | null>(null);
+  const [editingRivalName, setEditingRivalName] = useState("");
+  const [rivalBusy, setRivalBusy] = useState(false);
+  const [homeFiltersOpen, setHomeFiltersOpen] = useState(false);
 
-  // Recuperar el formato guardado (se lee tras hidratar para no romper SSR)
+  // Recuperar filtros guardados (se leen tras hidratar para no romper SSR)
   useEffect(() => {
     try {
       const saved = window.localStorage.getItem(FORMAT_FILTER_KEY);
-      if (!saved || saved === "all") return;
-      const n = Number(saved);
-      if ([5, 7, 8, 11].includes(n)) setStatsFilter(n);
+      if (saved && saved !== "all") {
+        const n = Number(saved);
+        if ([5, 7, 8, 11].includes(n)) setStatsFilter(n);
+      }
+      const savedType = window.localStorage.getItem(TYPE_FILTER_KEY);
+      if (savedType && (["friendly", "tournament", "cup"] as const).includes(savedType as MatchType)) {
+        setStatsTypeFilter(savedType as MatchType);
+      }
+      const savedSeason = window.localStorage.getItem(SEASON_FILTER_KEY);
+      if (savedSeason && savedSeason !== "all") {
+        const y = Number(savedSeason);
+        if (Number.isFinite(y) && y >= 2000 && y <= 2100) setSeasonFilter(y);
+      }
+      const savedRival = window.localStorage.getItem(RIVAL_FILTER_KEY);
+      if (savedRival && savedRival !== "all") setRivalFilter(savedRival);
     } catch {
       // ignorar (Safari privado)
     }
   }, []);
+
+  useEffect(() => {
+    if (!me?.id) return;
+    try {
+      const raw = window.localStorage.getItem(rivalsStorageKey(me.id));
+      if (!raw) return;
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) {
+        setSavedRivals(
+          parsed
+            .filter((n): n is string => typeof n === "string")
+            .map(normalizeRivalName)
+            .filter(Boolean)
+        );
+      }
+    } catch {
+      // ignorar
+    }
+  }, [me?.id]);
 
   useEffect(() => {
     try {
@@ -166,14 +337,47 @@ export default function HomePage() {
       // ignorar
     }
   }, [statsFilter]);
-  const [statsTypeFilter, setStatsTypeFilter] = useState<"all" | MatchType>("all");
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(TYPE_FILTER_KEY, String(statsTypeFilter));
+    } catch {
+      // ignorar
+    }
+  }, [statsTypeFilter]);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(SEASON_FILTER_KEY, String(seasonFilter));
+    } catch {
+      // ignorar
+    }
+  }, [seasonFilter]);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(RIVAL_FILTER_KEY, rivalFilter);
+    } catch {
+      // ignorar
+    }
+  }, [rivalFilter]);
+
+  useEffect(() => {
+    if (!me?.id) return;
+    try {
+      window.localStorage.setItem(rivalsStorageKey(me.id), JSON.stringify(savedRivals));
+    } catch {
+      // ignorar
+    }
+  }, [me?.id, savedRivals]);
   const [statsSubTab, setStatsSubTab] = useState<"perfil" | "ataque" | "resultados" | "canchas">("perfil");
   
   // Historial filter
-  // El formato es compartido entre Inicio, Stats, Logros e Historial
+  // El formato y el tipo son compartidos entre Inicio, Stats e Historial
   const historialFilter = statsFilter;
   const setHistorialFilter = setStatsFilter;
-  const [historialTypeFilter, setHistorialTypeFilter] = useState<"all" | MatchType>("all");
+  const historialTypeFilter = statsTypeFilter;
+  const setHistorialTypeFilter = setStatsTypeFilter;
   const [historialSearch, setHistorialSearch] = useState<string>("");
   const [historialDateMode, setHistorialDateMode] = useState<HistorialDateMode>("all");
   
@@ -189,6 +393,17 @@ export default function HomePage() {
     // Filtrar por tipo de partido
     if (historialTypeFilter !== "all") {
       filtered = filtered.filter((m) => m.matchType === historialTypeFilter);
+    }
+
+    // Filtrar por temporada
+    if (seasonFilter !== "all") {
+      filtered = filtered.filter((m) => matchYear(m) === seasonFilter);
+    }
+
+    // Filtrar por rival
+    if (rivalFilter !== "all") {
+      const rivalKey = rivalFilter.toLowerCase();
+      filtered = filtered.filter((m) => (m.opponent ?? "").trim().toLowerCase() === rivalKey);
     }
 
     // Filtrar por fecha (UTC para evitar problemas de zona horaria)
@@ -241,7 +456,7 @@ export default function HomePage() {
     filtered = [...filtered].sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
     
     return filtered;
-  }, [items, historialFilter, historialTypeFilter, historialSearch, historialDateMode]);
+  }, [items, historialFilter, historialTypeFilter, seasonFilter, rivalFilter, historialSearch, historialDateMode]);
 
   const historialTimelineGroups = useMemo(() => {
     const byDay = new Map<string, Match[]>();
@@ -353,10 +568,146 @@ export default function HomePage() {
     [items]
   );
 
+  const matchTypeLabel = (type: "all" | MatchType) =>
+    type === "all" ? "Todos" : type === "friendly" ? "Amistoso" : type === "tournament" ? "Torneo" : "Copa";
+
+  const knownRivals = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const name of savedRivals) {
+      const n = normalizeRivalName(name);
+      if (!n) continue;
+      const key = n.toLowerCase();
+      if (!map.has(key)) map.set(key, n);
+    }
+    for (const m of items) {
+      const n = normalizeRivalName(m.opponent ?? "");
+      if (!n) continue;
+      const key = n.toLowerCase();
+      if (!map.has(key)) map.set(key, n);
+    }
+    return [...map.values()].sort((a, b) => a.localeCompare(b, "es", { sensitivity: "base" }));
+  }, [items, savedRivals]);
+
+  const seasonYears = useMemo(() => {
+    const years = new Set<number>();
+    years.add(new Date().getFullYear());
+    for (const m of items) {
+      const y = matchYear(m);
+      if (y) years.add(y);
+    }
+    if (typeof seasonFilter === "number") years.add(seasonFilter);
+    return [...years].sort((a, b) => b - a);
+  }, [items, seasonFilter]);
+
+  const rememberRival = (name: string) => {
+    const n = normalizeRivalName(name);
+    if (!n) return;
+    setSavedRivals((prev) => {
+      if (prev.some((r) => r.toLowerCase() === n.toLowerCase())) return prev;
+      return [...prev, n];
+    });
+  };
+
+  const addRivalFromModal = () => {
+    const n = normalizeRivalName(newRivalName);
+    if (!n) {
+      showToast("Escribí el nombre del rival", "error");
+      return;
+    }
+    if (n.length > 50) {
+      showToast("El nombre del rival no puede exceder 50 caracteres", "error");
+      return;
+    }
+    if (knownRivals.some((r) => r.toLowerCase() === n.toLowerCase())) {
+      showToast("Ese rival ya está en tu lista", "info");
+      setNewRivalName("");
+      return;
+    }
+    rememberRival(n);
+    setNewRivalName("");
+    showToast("Rival agregado", "success");
+  };
+
+  const removeSavedRival = (name: string) => {
+    const key = name.toLowerCase();
+    setSavedRivals((prev) => prev.filter((r) => r.toLowerCase() !== key));
+    if (rivalFilter.toLowerCase() === key) setRivalFilter("all");
+    showToast("Rival quitado de la lista", "success");
+  };
+
+  const renameRival = async (fromName: string) => {
+    const from = normalizeRivalName(fromName);
+    const to = normalizeRivalName(editingRivalName);
+    if (!to) {
+      showToast("Escribí el nombre del rival", "error");
+      return;
+    }
+    if (to.length > 50) {
+      showToast("El nombre del rival no puede exceder 50 caracteres", "error");
+      return;
+    }
+    if (from.toLowerCase() === to.toLowerCase() && from === to) {
+      setEditingRival(null);
+      return;
+    }
+
+    const merging = knownRivals.some(
+      (r) => r.toLowerCase() === to.toLowerCase() && r.toLowerCase() !== from.toLowerCase()
+    );
+
+    try {
+      setRivalBusy(true);
+      const updated = await matchesApi.renameOpponent(from, to);
+
+      setSavedRivals((prev) => {
+        const withoutOld = prev.filter((r) => r.toLowerCase() !== from.toLowerCase());
+        if (withoutOld.some((r) => r.toLowerCase() === to.toLowerCase())) return withoutOld;
+        return [...withoutOld, to];
+      });
+
+      setItems((prev) =>
+        prev.map((m) =>
+          (m.opponent ?? "").trim().toLowerCase() === from.toLowerCase()
+            ? { ...m, opponent: to }
+            : m
+        )
+      );
+
+      if (rivalFilter.toLowerCase() === from.toLowerCase()) setRivalFilter(to);
+      if (opponent.trim().toLowerCase() === from.toLowerCase()) setOpponent(to);
+      if (editOpponent.trim().toLowerCase() === from.toLowerCase()) setEditOpponent(to);
+
+      setEditingRival(null);
+      setEditingRivalName("");
+      showToast(
+        merging
+          ? `Rival unido a "${to}"${updated ? ` · ${updated} partidos` : ""}`
+          : `Rival actualizado${updated ? ` · ${updated} partidos` : ""}`,
+        "success"
+      );
+    } catch (e: any) {
+      showToast(translateError(e?.message ?? "No se pudo editar el rival"), "error");
+    } finally {
+      setRivalBusy(false);
+    }
+  };
+
   // Estadísticas para la sección de inicio
   const homeStats = useMemo(() => {
-    const scoped =
-      statsFilter === "all" ? items : items.filter((m) => m.format === statsFilter);
+    let scoped = items;
+    if (statsFilter !== "all") {
+      scoped = scoped.filter((m) => m.format === statsFilter);
+    }
+    if (statsTypeFilter !== "all") {
+      scoped = scoped.filter((m) => m.matchType === statsTypeFilter);
+    }
+    if (seasonFilter !== "all") {
+      scoped = scoped.filter((m) => matchYear(m) === seasonFilter);
+    }
+    if (rivalFilter !== "all") {
+      const rivalKey = rivalFilter.toLowerCase();
+      scoped = scoped.filter((m) => (m.opponent ?? "").trim().toLowerCase() === rivalKey);
+    }
     const totalGoalsScoped = scoped.reduce((acc, m) => acc + (m.goals ?? 0), 0);
     const totalAssists = scoped.reduce((acc, m) => acc + (m.assists ?? 0), 0);
     const totalMVPs = scoped.filter((m) => m.isMvp).length;
@@ -388,7 +739,7 @@ export default function HomePage() {
       currentStreak,
       last5,
     };
-  }, [items, statsFilter]);
+  }, [items, statsFilter, statsTypeFilter, seasonFilter, rivalFilter]);
 
   // Filtered items for stats
   const filteredItems = useMemo(() => {
@@ -402,8 +753,17 @@ export default function HomePage() {
       filtered = filtered.filter((m) => m.matchType === statsTypeFilter);
     }
 
+    if (seasonFilter !== "all") {
+      filtered = filtered.filter((m) => matchYear(m) === seasonFilter);
+    }
+
+    if (rivalFilter !== "all") {
+      const rivalKey = rivalFilter.toLowerCase();
+      filtered = filtered.filter((m) => (m.opponent ?? "").trim().toLowerCase() === rivalKey);
+    }
+
     return filtered;
-  }, [items, statsFilter, statsTypeFilter]);
+  }, [items, statsFilter, statsTypeFilter, seasonFilter, rivalFilter]);
 
   // Stats calculations
   const statsData = useMemo(() => {
@@ -943,9 +1303,12 @@ export default function HomePage() {
 
       const safeSelfRating = Math.min(10, Math.max(1, Math.floor(selfRating || 1)));
 
+      const rivalName = normalizeRivalName(opponent);
+      rememberRival(rivalName);
+
       await matchesApi.create({
         date: dateToISOString(date),
-        opponent: opponent.trim(),
+        opponent: rivalName,
         format,
         matchType,
         goalsScored: safeGoalsScored,
@@ -1104,9 +1467,12 @@ export default function HomePage() {
         ),
       );
 
+      const rivalName = normalizeRivalName(editOpponent);
+      rememberRival(rivalName);
+
       const payload: CreateMatchRequest = {
         date: dateToISOString(editDate),
-        opponent: editOpponent.trim(),
+        opponent: rivalName,
         format: Number(editFormat),
         matchType: editMatchType as MatchType,
         goalsScored: safeEditGoalsScored,
@@ -1253,16 +1619,73 @@ export default function HomePage() {
     cutout: '80%',
   };
 
-  // Canchas data
+  // Canchas data (respeta temporada, tipo y rival; agrupa por formato)
   const canchasData = useMemo(() => {
+    let base = items;
+    if (statsTypeFilter !== "all") {
+      base = base.filter((m) => m.matchType === statsTypeFilter);
+    }
+    if (seasonFilter !== "all") {
+      base = base.filter((m) => matchYear(m) === seasonFilter);
+    }
+    if (rivalFilter !== "all") {
+      const rivalKey = rivalFilter.toLowerCase();
+      base = base.filter((m) => (m.opponent ?? "").trim().toLowerCase() === rivalKey);
+    }
     const formats = [5, 7, 8, 11];
     return formats.map((f) => {
-      const matches = items.filter((m) => m.format === f);
+      const matches = base.filter((m) => m.format === f);
       const wins = matches.filter((m) => m.result === 1).length;
       const perc = matches.length > 0 ? (wins / matches.length) * 100 : 0;
       return { format: f, matches: matches.length, wins, perc };
     });
-  }, [items]);
+  }, [items, statsTypeFilter, seasonFilter, rivalFilter]);
+
+  const extraFilters = (
+    <>
+      <div className="flex overflow-x-auto gap-2 pb-2 mb-3 no-scrollbar">
+        <button
+          type="button"
+          onClick={() => setSeasonFilter("all")}
+          className={chipClass(seasonFilter === "all")}
+        >
+          Todas
+        </button>
+        {seasonYears.map((y) => (
+          <button
+            key={y}
+            type="button"
+            onClick={() => setSeasonFilter(y)}
+            className={chipClass(seasonFilter === y)}
+          >
+            {y}
+          </button>
+        ))}
+      </div>
+
+      <div className="flex gap-2 pb-2 mb-3">
+        <select
+          value={rivalFilter}
+          onChange={(e) => setRivalFilter(e.target.value)}
+          className="flex-1 bg-white/10 border border-white/10 rounded-full px-4 py-2 text-[10px] font-black uppercase text-white outline-none"
+        >
+          <option value="all">Todos los rivales</option>
+          {knownRivals.map((r) => (
+            <option key={r} value={r}>
+              {r}
+            </option>
+          ))}
+        </select>
+        <button
+          type="button"
+          onClick={() => setRivalsModalOpen(true)}
+          className="px-4 py-2 rounded-full text-[10px] font-black uppercase whitespace-nowrap bg-white/10 text-white"
+        >
+          + Rival
+        </button>
+      </div>
+    </>
+  );
 
   if (loading) return <main style={{ padding: 24 }}>Cargando...</main>;
   if (!me) return null;
@@ -1400,6 +1823,16 @@ export default function HomePage() {
                     <p className="text-sm font-bold text-white">{me.email}</p>
                   </div>
                   <button
+                    type="button"
+                    onClick={() => {
+                      setUserMenuOpen(false);
+                      setRivalsModalOpen(true);
+                    }}
+                    className="w-full p-4 text-left text-sm font-bold text-white hover:bg-white/5 active:bg-white/10 transition-colors cursor-pointer border-b border-white/10"
+                  >
+                    Rivales
+                  </button>
+                  <button
                     onClick={async (e) => {
                       handleLogout(e);
                     }}
@@ -1449,156 +1882,161 @@ export default function HomePage() {
         {/* INICIO */}
         {tab === "inicio" && (
           <>
-            {/* Filtro de formato (compartido con Stats / Logros / Historial) */}
-            <div className="flex overflow-x-auto gap-2 pb-2 mb-3 no-scrollbar">
-              <button
-                type="button"
-                onClick={() => setStatsFilter("all")}
-                className={`px-5 py-2 rounded-full text-[10px] font-black uppercase whitespace-nowrap transition-colors ${
-                  statsFilter === "all" ? "bg-green-500 text-black" : "bg-white/10 text-white"
-                }`}
-              >
-                Global
-              </button>
-              {[5, 7, 8, 11].map((f) => (
-                <button
-                  key={f}
-                  type="button"
-                  onClick={() => setStatsFilter(f)}
-                  className={`px-5 py-2 rounded-full text-[10px] font-black uppercase whitespace-nowrap transition-colors ${
-                    statsFilter === f ? "bg-green-500 text-black" : "bg-white/10 text-white"
-                  }`}
-                >
-                  F{f}
-                </button>
-              ))}
-            </div>
+            {(() => {
+              const homeFilterCount = [
+                statsFilter !== "all",
+                statsTypeFilter !== "all",
+                seasonFilter !== "all",
+                rivalFilter !== "all",
+              ].filter(Boolean).length;
 
-            <p className="mb-3 text-[9px] font-bold uppercase tracking-widest text-gray-500">
-              {homeStats.matchesCount} {homeStats.matchesCount === 1 ? "partido" : "partidos"} ·{" "}
-              {statsFilter === "all" ? "Global" : `F${statsFilter}`}
-            </p>
-
-            <div className="grid grid-cols-2 gap-3 mb-6">
-              {/* 1. Partidos */}
-              <div
-                className="p-4 text-center rounded-2xl"
-                style={{
-                  background: "rgba(10, 25, 10, 0.9)",
-                  border: "1px solid rgba(255,255,255,0.1)",
-                  borderTop: "2px solid rgba(255,255,255,0.2)",
-                }}
-              >
-                <p className="text-[8px] text-gray-500 uppercase font-bold">
-                  Partidos
-                </p>
-                <p className="text-2xl font-black">{homeStats.matchesCount}</p>
-              </div>
-
-              {/* 2. % Victorias */}
-              <div
-                className="p-4 text-center rounded-2xl"
-                style={{
-                  background: "rgba(10, 25, 10, 0.9)",
-                  border: "1px solid rgba(255,255,255,0.1)",
-                  borderTop: "2px solid #22c55e",
-                }}
-              >
-                <p className="text-[8px] text-gray-500 uppercase font-bold">
-                  % Victorias
-                </p>
-                <p className="text-2xl font-black" style={{ color: "#22c55e" }}>
-                  {homeStats.winRate.toFixed(0)}%
-                </p>
-              </div>
-
-              {/* 3. Goles Totales */}
-              <div
-                className="p-4 text-center rounded-2xl"
-                style={{
-                  background: "rgba(10, 25, 10, 0.9)",
-                  border: "1px solid rgba(255,255,255,0.1)",
-                  borderTop: "2px solid #22c55e",
-                }}
-              >
-                <p className="text-[8px] text-gray-500 uppercase font-bold">
-                  Goles
-                </p>
-                <p className="text-2xl font-black" style={{ color: "#22c55e" }}>
-                  {homeStats.totalGoals}
-                </p>
-              </div>
-
-              {/* 4. Asistencias */}
-              <div
-                className="p-4 text-center rounded-2xl"
-                style={{
-                  background: "rgba(10, 25, 10, 0.9)",
-                  border: "1px solid rgba(255,255,255,0.1)",
-                  borderTop: "2px solid #3b82f6",
-                }}
-              >
-                <p className="text-[8px] text-gray-500 uppercase font-bold">
-                  Asistencias
-                </p>
-                <p className="text-2xl font-black" style={{ color: "#3b82f6" }}>
-                  {homeStats.totalAssists}
-                </p>
-              </div>
-
-              {/* 5. MVPs */}
-              <div
-                className="p-4 text-center rounded-2xl"
-                style={{
-                  background: "rgba(10, 25, 10, 0.9)",
-                  border: "1px solid rgba(255,255,255,0.1)",
-                  borderTop: "2px solid #fbbf24",
-                }}
-              >
-                <p className="text-[8px] text-gray-500 uppercase font-bold">
-                  MVPs
-                </p>
-                <p className="text-2xl font-black" style={{ color: "#fbbf24" }}>
-                  {homeStats.totalMVPs}
-                </p>
-              </div>
-
-              {/* 6. Racha Actual */}
-              <div
-                className="p-4 text-center rounded-2xl"
-                style={{
-                  background: "rgba(10, 25, 10, 0.9)",
-                  border: "1px solid rgba(255,255,255,0.1)",
-                  borderTop: "2px solid #ef4444",
-                }}
-              >
-                <p className="text-[8px] text-gray-500 uppercase font-bold">
-                  Racha Actual
-                </p>
-                <p className="text-2xl font-black" style={{ color: homeStats.currentStreak > 0 ? "#22c55e" : "#ef4444" }}>
-                  {homeStats.currentStreak > 0 ? `🔥 ${homeStats.currentStreak}` : homeStats.currentStreak}
-                </p>
-                <div className="flex items-center justify-center gap-1 mt-1.5">
-                  {homeStats.last5.map((r, i) => {
-                    const chip =
-                      r === 1
-                        ? { label: "V", bg: "rgba(34,197,94,0.9)", color: "#000" }
-                        : r === 0
-                          ? { label: "E", bg: "rgba(255,255,255,0.15)", color: "#e5e7eb" }
-                          : { label: "D", bg: "rgba(239,68,68,0.85)", color: "#fff" };
-                    return (
-                      <span
-                        key={i}
-                        className="w-4 h-4 rounded flex items-center justify-center text-[8px] font-black"
-                        style={{ background: chip.bg, color: chip.color }}
-                      >
-                        {chip.label}
-                      </span>
-                    );
-                  })}
+              return (
+                <>
+            <div
+              className="rounded-2xl p-3 mb-3"
+              style={{
+                background: "rgba(10, 25, 10, 0.9)",
+                border: "1px solid rgba(255,255,255,0.1)",
+              }}
+            >
+              <div className="grid grid-cols-4 gap-1 text-center">
+                <div>
+                  <p className="text-[8px] text-gray-500 uppercase font-bold">PJ</p>
+                  <p className="text-lg font-black">{homeStats.matchesCount}</p>
+                </div>
+                <div>
+                  <p className="text-[8px] text-gray-500 uppercase font-bold">Win</p>
+                  <p className="text-lg font-black" style={{ color: "#22c55e" }}>
+                    {homeStats.winRate.toFixed(0)}%
+                  </p>
+                </div>
+                <div>
+                  <p className="text-[8px] text-gray-500 uppercase font-bold">Goles</p>
+                  <p className="text-lg font-black" style={{ color: "#22c55e" }}>
+                    {homeStats.totalGoals}
+                  </p>
+                </div>
+                <div>
+                  <p className="text-[8px] text-gray-500 uppercase font-bold">Asist.</p>
+                  <p className="text-lg font-black" style={{ color: "#3b82f6" }}>
+                    {homeStats.totalAssists}
+                  </p>
                 </div>
               </div>
+              <div className="flex items-center justify-center gap-2 mt-2">
+                <span
+                  className="text-[10px] font-black"
+                  style={{ color: homeStats.currentStreak > 0 ? "#22c55e" : "#9ca3af" }}
+                >
+                  {homeStats.currentStreak > 0 ? `🔥 ${homeStats.currentStreak}` : "Sin racha"}
+                </span>
+                <span className="text-gray-600">·</span>
+                <span className="text-[9px] font-bold text-yellow-400">{homeStats.totalMVPs} MVP</span>
+                {homeStats.last5.length > 0 && (
+                  <div className="flex items-center gap-1 ml-1">
+                    {homeStats.last5.map((r, i) => {
+                      const chip =
+                        r === 1
+                          ? { label: "V", bg: "rgba(34,197,94,0.9)", color: "#000" }
+                          : r === 0
+                            ? { label: "E", bg: "rgba(255,255,255,0.15)", color: "#e5e7eb" }
+                            : { label: "D", bg: "rgba(239,68,68,0.85)", color: "#fff" };
+                      return (
+                        <span
+                          key={i}
+                          className="w-4 h-4 rounded flex items-center justify-center text-[8px] font-black"
+                          style={{ background: chip.bg, color: chip.color }}
+                        >
+                          {chip.label}
+                        </span>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
             </div>
+
+            <button
+              type="button"
+              onClick={() => setHomeFiltersOpen((v) => !v)}
+              className="w-full mb-3 px-4 py-2 rounded-full text-[10px] font-black uppercase flex items-center justify-between"
+              style={{
+                background: "rgba(255,255,255,0.08)",
+                border: "1px solid rgba(255,255,255,0.1)",
+              }}
+            >
+              <span>
+                Filtros
+                {homeFilterCount > 0 ? ` · ${homeFilterCount}` : ""}
+              </span>
+              <span className="text-gray-400 normal-case font-bold tracking-normal">
+                {statsFilter === "all" ? "Global" : `F${statsFilter}`} · {matchTypeLabel(statsTypeFilter)}
+                {seasonFilter !== "all" ? ` · ${seasonFilter}` : ""}
+                {rivalFilter !== "all" ? ` · ${rivalFilter}` : ""}
+                {" "}
+                {homeFiltersOpen ? "▲" : "▼"}
+              </span>
+            </button>
+
+            {homeFiltersOpen && (
+              <div className="mb-3">
+                <div className="flex overflow-x-auto gap-2 pb-2 mb-3 no-scrollbar">
+                  <button
+                    type="button"
+                    onClick={() => setStatsFilter("all")}
+                    className={chipClass(statsFilter === "all")}
+                  >
+                    Global
+                  </button>
+                  {[5, 7, 8, 11].map((f) => (
+                    <button
+                      key={f}
+                      type="button"
+                      onClick={() => setStatsFilter(f)}
+                      className={chipClass(statsFilter === f)}
+                    >
+                      F{f}
+                    </button>
+                  ))}
+                </div>
+
+                <div className="flex overflow-x-auto gap-2 pb-2 mb-3 no-scrollbar">
+                  <button
+                    type="button"
+                    onClick={() => setStatsTypeFilter("all")}
+                    className={chipClass(statsTypeFilter === "all")}
+                  >
+                    Todos
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setStatsTypeFilter("friendly")}
+                    className={chipClass(statsTypeFilter === "friendly")}
+                  >
+                    Amistoso
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setStatsTypeFilter("tournament")}
+                    className={chipClass(statsTypeFilter === "tournament")}
+                  >
+                    Torneo
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setStatsTypeFilter("cup")}
+                    className={chipClass(statsTypeFilter === "cup")}
+                  >
+                    Copa
+                  </button>
+                </div>
+
+                {extraFilters}
+              </div>
+            )}
+                </>
+              );
+            })()}
 
             <div
               className="p-6 rounded-3xl mb-8"
@@ -1639,39 +2077,13 @@ export default function HomePage() {
                   required
                 />
 
-                <div>
-                  <input
-                    type="text"
-                    placeholder="Rival"
-                    value={opponent}
-                    onChange={(e) => {
-                      const value = e.target.value;
-                      if (value.length <= 50) {
-                        setOpponent(value);
-                      } else {
-                        showToast("El nombre del rival no puede exceder 50 caracteres", "info");
-                      }
-                    }}
-                    onFocus={() => setIsInputFocused(true)}
-                    onBlur={() => setIsInputFocused(false)}
-                    maxLength={50}
-                    className="w-full bg-white/5 border border-white/10 rounded-xl p-3 text-base outline-none focus:border-green-500"
-                    style={{ fontSize: '16px' }}
-                    required
-                  />
-                  <p 
-                    className="text-[9px] mt-1 text-right font-bold"
-                    style={{ 
-                      color: opponent.length >= 50 ? "#ef4444" : opponent.length >= 45 ? "#fbbf24" : "#6b7280",
-                      transition: "color 0.2s"
-                    }}
-                  >
-                    {opponent.length} / 50
-                    {opponent.length >= 50 && (
-                      <span className="ml-2 text-[8px]">⚠️ Límite alcanzado</span>
-                    )}
-                  </p>
-                </div>
+                <RivalPicker
+                  value={opponent}
+                  rivals={knownRivals}
+                  onChange={setOpponent}
+                  onFocusChange={setIsInputFocused}
+                  onTooLong={() => showToast("El nombre del rival no puede exceder 50 caracteres", "info")}
+                />
 
                 <div className="grid grid-cols-2 gap-3">
                   <select
@@ -2142,6 +2554,8 @@ export default function HomePage() {
                 Copa
               </button>
             </div>
+
+            {extraFilters}
 
             {/* Sub-tabs */}
             <div className="flex justify-around mb-4 border-b border-white/5">
@@ -3316,6 +3730,8 @@ export default function HomePage() {
               </button>
             </div>
 
+            {extraFilters}
+
             {/* Date filters */}
             <div className="flex overflow-x-auto gap-2 pb-2 no-scrollbar mb-4">
               <button
@@ -3636,39 +4052,13 @@ export default function HomePage() {
                   />
                 </label>
 
-                <div>
-                  <input
-                    type="text"
-                    placeholder="Rival"
-                    value={editOpponent}
-                    onChange={(e) => {
-                      const value = e.target.value;
-                      if (value.length <= 50) {
-                        setEditOpponent(value);
-                      } else {
-                        showToast("El nombre del rival no puede exceder 50 caracteres", "info");
-                      }
-                    }}
-                    onFocus={() => setIsInputFocused(true)}
-                    onBlur={() => setIsInputFocused(false)}
-                    maxLength={50}
-                    className="w-full bg-white/5 border border-white/10 rounded-xl p-3 text-base outline-none focus:border-green-500"
-                    style={{ fontSize: '16px' }}
-                    required
-                  />
-                  <p 
-                    className="text-[9px] mt-1 text-right font-bold"
-                    style={{ 
-                      color: editOpponent.length >= 50 ? "#ef4444" : editOpponent.length >= 45 ? "#fbbf24" : "#6b7280",
-                      transition: "color 0.2s"
-                    }}
-                  >
-                    {editOpponent.length} / 50
-                    {editOpponent.length >= 50 && (
-                      <span className="ml-2 text-[8px]">⚠️ Límite alcanzado</span>
-                    )}
-                  </p>
-                </div>
+                <RivalPicker
+                  value={editOpponent}
+                  rivals={knownRivals}
+                  onChange={setEditOpponent}
+                  onFocusChange={setIsInputFocused}
+                  onTooLong={() => showToast("El nombre del rival no puede exceder 50 caracteres", "info")}
+                />
 
                 <div className="grid grid-cols-2 gap-3">
                   <select
@@ -3976,6 +4366,160 @@ export default function HomePage() {
                   </button>
                 </div>
               </form>
+            )}
+          </div>
+        </div>
+      )}
+
+      {rivalsModalOpen && (
+        <div
+          className="fixed inset-0 z-[180] flex items-end sm:items-center justify-center p-4"
+          style={{ background: "rgba(0,0,0,0.65)" }}
+          onClick={() => setRivalsModalOpen(false)}
+        >
+          <div
+            className="w-full max-w-md rounded-3xl p-5"
+            style={{
+              background: "rgba(10, 25, 10, 0.98)",
+              border: "1px solid rgba(255,255,255,0.1)",
+            }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between mb-4">
+              <h3 className="text-[10px] font-black uppercase tracking-widest" style={{ color: "#22c55e" }}>
+                Rivales
+              </h3>
+              <button
+                type="button"
+                onClick={() => setRivalsModalOpen(false)}
+                className="text-gray-400 hover:text-white text-xl"
+              >
+                ×
+              </button>
+            </div>
+
+            <div className="flex gap-2 mb-4">
+              <input
+                type="text"
+                placeholder="Nuevo rival"
+                value={newRivalName}
+                maxLength={50}
+                onChange={(e) => setNewRivalName(e.target.value)}
+                onFocus={() => setIsInputFocused(true)}
+                onBlur={() => setIsInputFocused(false)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    addRivalFromModal();
+                  }
+                }}
+                className="flex-1 bg-white/5 border border-white/10 rounded-xl p-3 text-base outline-none focus:border-green-500"
+                style={{ fontSize: "16px" }}
+              />
+              <button
+                type="button"
+                onClick={addRivalFromModal}
+                className="px-4 rounded-xl text-[10px] font-black uppercase text-black"
+                style={{ background: "#22c55e" }}
+              >
+                Agregar
+              </button>
+            </div>
+
+            {knownRivals.length === 0 ? (
+              <p className="text-sm text-gray-400 text-center py-6">
+                Todavía no hay rivales. Agregá uno o registrá un partido.
+              </p>
+            ) : (
+              <ul className="max-h-72 overflow-y-auto space-y-2">
+                {knownRivals.map((r) => {
+                  const inSaved = savedRivals.some((s) => s.toLowerCase() === r.toLowerCase());
+                  const matchCount = items.filter(
+                    (m) => (m.opponent ?? "").trim().toLowerCase() === r.toLowerCase()
+                  ).length;
+                  const isEditing = editingRival === r;
+                  return (
+                    <li
+                      key={r}
+                      className="rounded-xl px-3 py-2"
+                      style={{ background: "rgba(255,255,255,0.04)" }}
+                    >
+                      {isEditing ? (
+                        <div className="space-y-2">
+                          <input
+                            type="text"
+                            value={editingRivalName}
+                            maxLength={50}
+                            autoFocus
+                            onChange={(e) => setEditingRivalName(e.target.value)}
+                            onFocus={() => setIsInputFocused(true)}
+                            onBlur={() => setIsInputFocused(false)}
+                            onKeyDown={(e) => {
+                              if (e.key === "Enter") {
+                                e.preventDefault();
+                                void renameRival(r);
+                              }
+                              if (e.key === "Escape") setEditingRival(null);
+                            }}
+                            className="w-full bg-white/5 border border-white/10 rounded-xl p-2 text-sm outline-none focus:border-green-500"
+                            style={{ fontSize: "16px" }}
+                            disabled={rivalBusy}
+                          />
+                          <div className="flex gap-2">
+                            <button
+                              type="button"
+                              onClick={() => void renameRival(r)}
+                              disabled={rivalBusy}
+                              className="flex-1 py-2 rounded-xl text-[9px] font-black uppercase text-black disabled:opacity-50"
+                              style={{ background: "#22c55e" }}
+                            >
+                              {rivalBusy ? "Guardando..." : "Guardar"}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setEditingRival(null)}
+                              disabled={rivalBusy}
+                              className="flex-1 py-2 rounded-xl text-[9px] font-black uppercase text-white bg-white/10"
+                            >
+                              Cancelar
+                            </button>
+                          </div>
+                        </div>
+                      ) : (
+                        <div className="flex items-center justify-between gap-2">
+                          <div>
+                            <p className="text-sm font-bold">{r}</p>
+                            <p className="text-[9px] uppercase font-bold text-gray-500">
+                              {matchCount} {matchCount === 1 ? "partido" : "partidos"}
+                            </p>
+                          </div>
+                          <div className="flex items-center gap-3 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setEditingRival(r);
+                                setEditingRivalName(r);
+                              }}
+                              className="text-[9px] font-black uppercase text-green-400"
+                            >
+                              Editar
+                            </button>
+                            {inSaved && matchCount === 0 && (
+                              <button
+                                type="button"
+                                onClick={() => removeSavedRival(r)}
+                                className="text-[9px] font-black uppercase text-red-400"
+                              >
+                                Quitar
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
             )}
           </div>
         </div>
