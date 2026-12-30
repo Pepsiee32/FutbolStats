@@ -84,6 +84,18 @@ function normalizeRivalName(name: string) {
   return name.trim().replace(/\s+/g, " ");
 }
 
+function sameRival(a: string, b: string) {
+  return normalizeRivalName(a).toLowerCase() === normalizeRivalName(b).toLowerCase();
+}
+
+function rivalStillUsed(matches: Match[], name: string, exceptId?: string) {
+  const key = normalizeRivalName(name).toLowerCase();
+  if (!key) return false;
+  return matches.some(
+    (m) => m.id !== exceptId && normalizeRivalName(m.opponent ?? "").toLowerCase() === key
+  );
+}
+
 function rivalsStorageKey(userId: string) {
   return `futstats:rivals:${userId}`;
 }
@@ -207,6 +219,52 @@ function cardBorderByResult(result: number | null) {
   return "rgba(255,255,255,0.15)";
 }
 
+function matchesAgainstRival(items: Match[], name: string) {
+  const key = name.trim().toLowerCase();
+  return items.filter((m) => (m.opponent ?? "").trim().toLowerCase() === key);
+}
+
+function headToHead(matches: Match[]) {
+  let goals = 0;
+  let assists = 0;
+  let wins = 0;
+  let draws = 0;
+  let losses = 0;
+  let goalsFor = 0;
+  let goalsAgainst = 0;
+  let scoredMatches = 0;
+
+  for (const m of matches) {
+    goals += m.goals ?? 0;
+    assists += m.assists ?? 0;
+    if (m.result === 1) wins++;
+    else if (m.result === 0) draws++;
+    else if (m.result === -1) losses++;
+
+    const gf = m.goalsScored ?? m.goals_scored;
+    const ga = m.goalsConceded ?? m.goals_conceded;
+    if (typeof gf === "number" && typeof ga === "number") {
+      goalsFor += gf;
+      goalsAgainst += ga;
+      scoredMatches++;
+    }
+  }
+
+  const decided = wins + draws + losses;
+  return {
+    played: matches.length,
+    wins,
+    draws,
+    losses,
+    winRate: decided ? (wins / decided) * 100 : 0,
+    goals,
+    assists,
+    goalsFor,
+    goalsAgainst,
+    scoredMatches,
+  };
+}
+
 function ratingColor(score: number | null | undefined): string {
   if (!score || Number.isNaN(score)) return "#6B7280";
   if (score <= 3) return "#6B7280"; // pobre
@@ -228,6 +286,8 @@ export default function HomePage() {
 
   const [tab, setTab] = useState<Tab>("inicio");
   const [items, setItems] = useState<Match[]>([]);
+  const [matchesReady, setMatchesReady] = useState(false);
+  const prunedEmptyRivals = useRef(false);
   const [msg, setMsg] = useState("");
   const [busyId, setBusyId] = useState<string | null>(null);
   const [userMenuOpen, setUserMenuOpen] = useState(false);
@@ -285,6 +345,7 @@ export default function HomePage() {
   const [editingRival, setEditingRival] = useState<string | null>(null);
   const [editingRivalName, setEditingRivalName] = useState("");
   const [rivalBusy, setRivalBusy] = useState(false);
+  const [selectedRival, setSelectedRival] = useState<string | null>(null);
   const [homeFiltersOpen, setHomeFiltersOpen] = useState(false);
 
   // Recuperar filtros guardados (se leen tras hidratar para no romper SSR)
@@ -329,6 +390,33 @@ export default function HomePage() {
       // ignorar
     }
   }, [me?.id]);
+
+  useEffect(() => {
+    if (!me?.id || !matchesReady || prunedEmptyRivals.current) return;
+    const flagKey = `futstats:rivalsPrunedEmpty:${me.id}`;
+    try {
+      if (window.localStorage.getItem(flagKey)) {
+        prunedEmptyRivals.current = true;
+        return;
+      }
+    } catch {
+      // ignorar
+    }
+    prunedEmptyRivals.current = true;
+    setSavedRivals((prev) => {
+      const next = prev.filter((name) => rivalStillUsed(items, name));
+      try {
+        window.localStorage.setItem(rivalsStorageKey(me.id), JSON.stringify(next));
+        window.localStorage.setItem(flagKey, "1");
+      } catch {
+        // ignorar
+      }
+      return next;
+    });
+    setRivalFilter((current) =>
+      current !== "all" && !rivalStillUsed(items, current) ? "all" : current
+    );
+  }, [me?.id, matchesReady, items]);
 
   useEffect(() => {
     try {
@@ -553,6 +641,7 @@ export default function HomePage() {
     try {
       const data = await matchesApi.list();
       setItems(data);
+      setMatchesReady(true);
     } catch (e: any) {
       const errorMessage = e.message ?? "Error al cargar los partidos";
       showToast(translateError(errorMessage), "error");
@@ -674,6 +763,7 @@ export default function HomePage() {
       );
 
       if (rivalFilter.toLowerCase() === from.toLowerCase()) setRivalFilter(to);
+      if (selectedRival?.toLowerCase() === from.toLowerCase()) setSelectedRival(to);
       if (opponent.trim().toLowerCase() === from.toLowerCase()) setOpponent(to);
       if (editOpponent.trim().toLowerCase() === from.toLowerCase()) setEditOpponent(to);
 
@@ -1467,8 +1557,10 @@ export default function HomePage() {
         ),
       );
 
+      const previousName = normalizeRivalName(
+        items.find((m) => m.id === editId)?.opponent ?? ""
+      );
       const rivalName = normalizeRivalName(editOpponent);
-      rememberRival(rivalName);
 
       const payload: CreateMatchRequest = {
         date: dateToISOString(editDate),
@@ -1486,6 +1578,11 @@ export default function HomePage() {
       };
 
       await matchesApi.update(editId, payload);
+      if (previousName && !sameRival(previousName, rivalName) && !rivalStillUsed(items, previousName, editId)) {
+        setSavedRivals((prev) => prev.filter((name) => !sameRival(name, previousName)));
+        setRivalFilter((current) => (sameRival(current, previousName) ? rivalName : current));
+        setSelectedRival((current) => (current && sameRival(current, previousName) ? null : current));
+      }
       await load();
       closeEditModal();
       showToast("Partido actualizado exitosamente", "success");
@@ -4375,29 +4472,171 @@ export default function HomePage() {
         <div
           className="fixed inset-0 z-[180] flex items-end sm:items-center justify-center p-4"
           style={{ background: "rgba(0,0,0,0.65)" }}
-          onClick={() => setRivalsModalOpen(false)}
+          onClick={() => {
+            setRivalsModalOpen(false);
+            setSelectedRival(null);
+            setEditingRival(null);
+          }}
         >
           <div
-            className="w-full max-w-md rounded-3xl p-5"
+            className="w-full max-w-md rounded-3xl p-5 max-h-[85vh] overflow-y-auto"
             style={{
               background: "rgba(10, 25, 10, 0.98)",
               border: "1px solid rgba(255,255,255,0.1)",
             }}
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between mb-4">
-              <h3 className="text-[10px] font-black uppercase tracking-widest" style={{ color: "#22c55e" }}>
-                Rivales
-              </h3>
+            <div className="flex items-center justify-between mb-4 gap-2">
+              <div className="flex items-center gap-2 min-w-0">
+                {selectedRival && (
+                  <button
+                    type="button"
+                    onClick={() => setSelectedRival(null)}
+                    className="shrink-0 text-gray-300 hover:text-white text-lg leading-none"
+                    aria-label="Volver a la lista"
+                  >
+                    ←
+                  </button>
+                )}
+                <h3
+                  className="text-[10px] font-black uppercase tracking-widest truncate"
+                  style={{ color: "#22c55e" }}
+                  title={selectedRival ?? "Rivales"}
+                >
+                  {selectedRival ?? "Rivales"}
+                </h3>
+              </div>
               <button
                 type="button"
-                onClick={() => setRivalsModalOpen(false)}
-                className="text-gray-400 hover:text-white text-xl"
+                onClick={() => {
+                  setRivalsModalOpen(false);
+                  setSelectedRival(null);
+                  setEditingRival(null);
+                }}
+                className="text-gray-400 hover:text-white text-xl shrink-0"
+                aria-label="Cerrar"
               >
                 ×
               </button>
             </div>
 
+            {selectedRival ? (
+              (() => {
+                const vs = matchesAgainstRival(items, selectedRival);
+                const h2h = headToHead(vs);
+                return (
+                  <div>
+                    <div className="grid grid-cols-4 gap-2 text-center mb-3">
+                      <div className="rounded-xl py-2" style={{ background: "rgba(255,255,255,0.04)" }}>
+                        <p className="text-[8px] text-gray-500 uppercase font-bold">PJ</p>
+                        <p className="text-lg font-black">{h2h.played}</p>
+                      </div>
+                      <div className="rounded-xl py-2" style={{ background: "rgba(255,255,255,0.04)" }}>
+                        <p className="text-[8px] text-gray-500 uppercase font-bold">V</p>
+                        <p className="text-lg font-black" style={{ color: "#22c55e" }}>{h2h.wins}</p>
+                      </div>
+                      <div className="rounded-xl py-2" style={{ background: "rgba(255,255,255,0.04)" }}>
+                        <p className="text-[8px] text-gray-500 uppercase font-bold">E</p>
+                        <p className="text-lg font-black text-gray-300">{h2h.draws}</p>
+                      </div>
+                      <div className="rounded-xl py-2" style={{ background: "rgba(255,255,255,0.04)" }}>
+                        <p className="text-[8px] text-gray-500 uppercase font-bold">D</p>
+                        <p className="text-lg font-black" style={{ color: "#ef4444" }}>{h2h.losses}</p>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-3 gap-2 text-center mb-4">
+                      <div>
+                        <p className="text-[8px] text-gray-500 uppercase font-bold">Victorias</p>
+                        <p className="text-sm font-black" style={{ color: "#22c55e" }}>
+                          {h2h.played ? `${h2h.winRate.toFixed(0)}%` : "—"}
+                        </p>
+                      </div>
+                      <div>
+                        <p className="text-[8px] text-gray-500 uppercase font-bold">Tus goles</p>
+                        <p className="text-sm font-black" style={{ color: "#22c55e" }}>{h2h.goals}</p>
+                      </div>
+                      <div>
+                        <p className="text-[8px] text-gray-500 uppercase font-bold">Asistencias</p>
+                        <p className="text-sm font-black" style={{ color: "#3b82f6" }}>{h2h.assists}</p>
+                      </div>
+                    </div>
+
+                    {h2h.scoredMatches > 0 && (
+                      <p className="text-center text-[10px] font-black uppercase tracking-widest text-gray-400 mb-4">
+                        Marcador {h2h.goalsFor}-{h2h.goalsAgainst}
+                        {h2h.scoredMatches < h2h.played ? ` · ${h2h.scoredMatches} con resultado` : ""}
+                      </p>
+                    )}
+
+                    {vs.length === 0 ? (
+                      <p className="text-sm text-gray-400 text-center py-6">
+                        Todavía no jugaste contra este rival.
+                      </p>
+                    ) : (
+                      <ul className="space-y-2 mb-4">
+                        {vs.map((m) => {
+                          const gf = m.goalsScored ?? m.goals_scored;
+                          const ga = m.goalsConceded ?? m.goals_conceded;
+                          const hasScore = typeof gf === "number" && typeof ga === "number";
+                          return (
+                            <li
+                              key={m.id}
+                              className="rounded-xl px-3 py-2"
+                              style={{
+                                background: "rgba(255,255,255,0.04)",
+                                borderLeft: `4px solid ${cardBorderByResult(m.result)}`,
+                              }}
+                            >
+                              <div className="flex items-center justify-between gap-2">
+                                <p className="text-[11px] font-bold text-gray-300">{fmtDate(m.date)}</p>
+                                <span
+                                  className="px-2 py-0.5 rounded-full text-[10px] font-black uppercase"
+                                  style={{
+                                    background: cardBorderByResult(m.result) + "20",
+                                    color: cardBorderByResult(m.result),
+                                  }}
+                                >
+                                  {hasScore ? `${gf}-${ga}` : resultLabel(m.result)}
+                                </span>
+                              </div>
+                              <p className="text-[9px] uppercase font-bold text-gray-500 mt-1">
+                                {m.format ? `F${m.format}` : "Sin formato"}
+                                {" · "}
+                                {matchTypeLabel(m.matchType ?? "friendly")}
+                                {" · ⚽ "}
+                                {m.goals ?? 0}
+                                {" · 👟 "}
+                                {m.assists ?? 0}
+                                {m.isMvp ? " · MVP" : ""}
+                              </p>
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    )}
+
+                    {vs.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setRivalFilter(selectedRival);
+                          setTab("historial");
+                          setRivalsModalOpen(false);
+                          setSelectedRival(null);
+                          setEditingRival(null);
+                        }}
+                        className="w-full py-3 rounded-xl text-[10px] font-black uppercase text-black"
+                        style={{ background: "#22c55e" }}
+                      >
+                        Ver en el historial
+                      </button>
+                    )}
+                  </div>
+                );
+              })()
+            ) : (
+              <>
             <div className="flex gap-2 mb-4">
               <input
                 type="text"
@@ -4434,9 +4673,7 @@ export default function HomePage() {
               <ul className="max-h-72 overflow-y-auto space-y-2">
                 {knownRivals.map((r) => {
                   const inSaved = savedRivals.some((s) => s.toLowerCase() === r.toLowerCase());
-                  const matchCount = items.filter(
-                    (m) => (m.opponent ?? "").trim().toLowerCase() === r.toLowerCase()
-                  ).length;
+                  const matchCount = matchesAgainstRival(items, r).length;
                   const isEditing = editingRival === r;
                   return (
                     <li
@@ -4487,12 +4724,16 @@ export default function HomePage() {
                         </div>
                       ) : (
                         <div className="flex items-center justify-between gap-2">
-                          <div>
-                            <p className="text-sm font-bold">{r}</p>
+                          <button
+                            type="button"
+                            onClick={() => setSelectedRival(r)}
+                            className="min-w-0 flex-1 text-left"
+                          >
+                            <p className="text-sm font-bold truncate">{r}</p>
                             <p className="text-[9px] uppercase font-bold text-gray-500">
-                              {matchCount} {matchCount === 1 ? "partido" : "partidos"}
+                              {matchCount} {matchCount === 1 ? "partido" : "partidos"} · ver resultados
                             </p>
-                          </div>
+                          </button>
                           <div className="flex items-center gap-3 shrink-0">
                             <button
                               type="button"
@@ -4520,6 +4761,8 @@ export default function HomePage() {
                   );
                 })}
               </ul>
+            )}
+              </>
             )}
           </div>
         </div>
