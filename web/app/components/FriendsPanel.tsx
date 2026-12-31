@@ -7,53 +7,77 @@ import {
   type CompareSide,
   type FriendRow,
 } from "@/services/friends";
-
-const card = {
-  background: "rgba(10, 25, 10, 0.9)",
-  border: "1px solid rgba(255,255,255,0.1)",
-};
+import { fmtMatchDate } from "@/utils/dates";
+import ConfirmDialog from "./ConfirmDialog";
+import { IconCheck, IconCopy, IconRefresh, IconTrash, IconUsers } from "./Icons";
 
 function perGame(total: number, played: number) {
   if (!played) return 0;
   return total / played;
 }
 
-function tone(mine: number, theirs: number, isMine: boolean) {
-  if (mine === theirs) return "#ffffff";
-  const ahead = isMine ? mine > theirs : theirs > mine;
-  return ahead ? "#22c55e" : "#9ca3af";
+function errorMessage(err: unknown, fallback: string) {
+  if (err instanceof Error && err.message) return err.message;
+  return fallback;
 }
 
-export default function FriendsPanel({ years }: { years: number[] }) {
+type FriendsPanelProps = {
+  years: number[];
+  myDisplayName: string;
+  onGoProfile: () => void;
+};
+
+export default function FriendsPanel({
+  years,
+  myDisplayName,
+  onGoProfile,
+}: FriendsPanelProps) {
   const [setupMissing, setSetupMissing] = useState(false);
-  const [nameInput, setNameInput] = useState("");
-  const [savingName, setSavingName] = useState(false);
+  const [remoteName, setRemoteName] = useState<string | null>(null);
   const [email, setEmail] = useState("");
   const [inviteUrl, setInviteUrl] = useState("");
+  const [inviteExpiresAt, setInviteExpiresAt] = useState<string | null>(null);
+  const [copiedLink, setCopiedLink] = useState(false);
   const [rows, setRows] = useState<FriendRow[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [season, setSeason] = useState<number | "all">("all");
   const [format, setFormat] = useState<number | "all">("all");
   const [compare, setCompare] = useState<CompareSide[] | null>(null);
   const [busy, setBusy] = useState(false);
+  const [comparing, setComparing] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
+  // Confirmation dialogs
+  const [friendToDelete, setFriendToDelete] = useState<FriendRow | null>(null);
+  const [confirmRegenerate, setConfirmRegenerate] = useState(false);
+
   async function reload() {
     const [myName, list] = await Promise.all([friendsApi.myName(), friendsApi.list()]);
-    setNameInput(myName ?? "");
+    setRemoteName(myName);
     setRows(list);
+    setSelectedId((prev) => {
+      const acceptedList = list.filter((r) => r.status === "accepted");
+      if (prev && acceptedList.some((r) => r.user_id === prev)) return prev;
+      return acceptedList[0]?.user_id ?? null;
+    });
   }
 
   useEffect(() => {
     let cancelled = false;
     (async () => {
       try {
-        await reload();
-      } catch (e: any) {
+        const [myName, list] = await Promise.all([friendsApi.myName(), friendsApi.list()]);
         if (cancelled) return;
-        if (e?.message === SETUP_ERROR) setSetupMissing(true);
-        else setError(e?.message ?? "No se pudieron cargar los amigos");
+        setRemoteName(myName);
+        setRows(list);
+        const firstAccepted = list.find((r) => r.status === "accepted");
+        if (firstAccepted) setSelectedId(firstAccepted.user_id);
+      } catch (e: unknown) {
+        if (cancelled) return;
+        const msg = errorMessage(e, "No se pudieron cargar los amigos");
+        if (msg === SETUP_ERROR) setSetupMissing(true);
+        else setError(msg);
       }
     })();
     return () => {
@@ -62,20 +86,17 @@ export default function FriendsPanel({ years }: { years: number[] }) {
   }, []);
 
   useEffect(() => {
-    if (!selectedId) {
-      setCompare(null);
-      return;
-    }
+    if (!selectedId) return;
     let cancelled = false;
     (async () => {
       try {
-        setBusy(true);
+        setComparing(true);
         const data = await friendsApi.compare(selectedId, season, format);
         if (!cancelled) setCompare(data);
-      } catch (e: any) {
-        if (!cancelled) setError(e?.message ?? "No se pudo comparar");
+      } catch (e: unknown) {
+        if (!cancelled) setError(errorMessage(e, "No se pudo comparar"));
       } finally {
-        if (!cancelled) setBusy(false);
+        if (!cancelled) setComparing(false);
       }
     })();
     return () => {
@@ -83,62 +104,69 @@ export default function FriendsPanel({ years }: { years: number[] }) {
     };
   }, [selectedId, season, format]);
 
-  async function onSaveName() {
-    try {
-      setSavingName(true);
-      setError(null);
-      const normalized = nameInput.trim().replace(/\s+/g, " ");
-      if (normalized.length >= 2) {
-        try {
-          const taken = (await friendsApi.search(normalized)).some(
-            (hit) => hit.display_name.trim().replace(/\s+/g, " ").toLowerCase() === normalized.toLowerCase()
-          );
-          if (taken) {
-            setError("Ese nombre ya está en uso");
-            return;
-          }
-        } catch {
-          // Si la búsqueda falla, igual guarda y la base rechaza el repetido.
-        }
-      }
-      const saved = await friendsApi.setName(nameInput);
-      setNameInput(saved);
-      setNotice("Nombre guardado");
-    } catch (e: any) {
-      setError(e?.message ?? "No se pudo guardar el nombre");
-    } finally {
-      setSavingName(false);
-    }
-  }
-
   async function onInviteByEmail() {
+    if (!email.trim() || busy) return;
     try {
       setBusy(true);
       setError(null);
+      setNotice(null);
       await friendsApi.requestByEmail(email);
       setEmail("");
       await reload();
-      setNotice("Solicitud enviada");
-    } catch (e: any) {
-      if (e?.message === SETUP_ERROR) setSetupMissing(true);
-      else setError(e?.message ?? "No se pudo enviar la solicitud");
+      setNotice("Si existe una cuenta con ese email, enviamos la solicitud.");
+    } catch (e: unknown) {
+      const msg = errorMessage(e, "No se pudo enviar la solicitud");
+      if (msg === SETUP_ERROR) setSetupMissing(true);
+      else setError(msg);
     } finally {
       setBusy(false);
     }
   }
 
   async function onCopyLink() {
+    if (busy) return;
     try {
       setBusy(true);
       setError(null);
-      const token = await friendsApi.createLink();
+      setNotice(null);
+      const { token, expiresAt } = await friendsApi.getLink();
       const url = `${window.location.origin}/invite/${token}`;
       setInviteUrl(url);
+      setInviteExpiresAt(expiresAt);
       await navigator.clipboard.writeText(url);
-      setNotice("Link copiado");
-    } catch (e: any) {
-      if (e?.message === SETUP_ERROR) setSetupMissing(true);
-      else setError(e?.message ?? "No se pudo copiar el link");
+      setCopiedLink(true);
+      setNotice("Link de invitación copiado (válido por 7 días)");
+      setTimeout(() => setCopiedLink(false), 2500);
+    } catch (e: unknown) {
+      const msg = errorMessage(e, "No se pudo copiar el link");
+      if (msg === SETUP_ERROR) setSetupMissing(true);
+      else setError(msg);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function onConfirmRegenerateLink() {
+    try {
+      setBusy(true);
+      setError(null);
+      setNotice(null);
+      const { token, expiresAt } = await friendsApi.regenerateLink();
+      const url = `${window.location.origin}/invite/${token}`;
+      setInviteUrl(url);
+      setInviteExpiresAt(expiresAt);
+      setConfirmRegenerate(false);
+      try {
+        await navigator.clipboard.writeText(url);
+        setCopiedLink(true);
+        setTimeout(() => setCopiedLink(false), 2500);
+      } catch {
+        // Clipboard might be blocked without direct gesture
+      }
+      setNotice("Link regenerado y copiado. El link anterior dejó de funcionar.");
+    } catch (e: unknown) {
+      setError(errorMessage(e, "No se pudo regenerar el link"));
+      setConfirmRegenerate(false);
     } finally {
       setBusy(false);
     }
@@ -148,26 +176,30 @@ export default function FriendsPanel({ years }: { years: number[] }) {
     try {
       setBusy(true);
       setError(null);
+      setNotice(null);
       await friendsApi.respond(id, accept);
       await reload();
       setNotice(accept ? "Solicitud aceptada" : "Solicitud rechazada");
-    } catch (e: any) {
-      setError(e?.message ?? "No se pudo responder");
+    } catch (e: unknown) {
+      setError(errorMessage(e, "No se pudo responder"));
     } finally {
       setBusy(false);
     }
   }
 
-  async function onRemove(id: string) {
+  async function onConfirmRemoveFriend() {
+    if (!friendToDelete) return;
     try {
       setBusy(true);
       setError(null);
-      await friendsApi.remove(id);
-      if (selectedId) setSelectedId(null);
+      setNotice(null);
+      const wasAccepted = friendToDelete.status === "accepted";
+      await friendsApi.remove(friendToDelete.friendship_id);
+      setFriendToDelete(null);
       await reload();
-      setNotice("Listo");
-    } catch (e: any) {
-      setError(e?.message ?? "No se pudo quitar");
+      setNotice(wasAccepted ? "Amigo eliminado" : "Solicitud cancelada");
+    } catch (e: unknown) {
+      setError(errorMessage(e, "No se pudo quitar"));
     } finally {
       setBusy(false);
     }
@@ -175,281 +207,530 @@ export default function FriendsPanel({ years }: { years: number[] }) {
 
   if (setupMissing) {
     return (
-      <div className="p-5 rounded-3xl" style={card}>
-        <h2 className="text-sm font-black uppercase tracking-widest mb-2" style={{ color: "#22c55e" }}>
-          Amigos
-        </h2>
-        <p className="text-sm text-gray-300 leading-relaxed">
-          Falta activar la comparación en Supabase. Abrí el SQL Editor y ejecutá el archivo
-          {" "}
-          <span className="text-white font-bold">supabase/migrations/006_friends.sql</span>.
-          Después recargá esta pantalla.
-        </p>
+      <div className="space-y-6">
+        <div>
+          <h2 className="font-display text-3xl sm:text-4xl font-bold tracking-tight text-white">
+            Amigos
+          </h2>
+        </div>
+        <div className="surface-card rounded-2xl p-6 max-w-2xl">
+          <p className="text-sm font-semibold text-emerald-400 mb-2">Servicio no disponible</p>
+          <p className="text-sm text-[#c7d3cc] leading-relaxed">
+            La sección de amigos no está disponible en este momento. Probá recargando la pantalla en
+            unos segundos.
+          </p>
+        </div>
       </div>
     );
   }
 
+  const effectiveName = myDisplayName.trim() || remoteName || "";
   const accepted = rows.filter((r) => r.status === "accepted");
   const incoming = rows.filter((r) => r.status === "pending" && r.incoming);
   const outgoing = rows.filter((r) => r.status === "pending" && !r.incoming);
-  const mine = compare?.find((s) => s.side === "me");
-  const theirs = compare?.find((s) => s.side === "friend");
-  const selected = accepted.find((r) => r.user_id === selectedId);
+  const activeCompare = selectedId ? compare : null;
+  const mine = activeCompare?.find((s) => s.side === "me");
+  const theirs = activeCompare?.find((s) => s.side === "friend");
+  const selected = accepted.find((r) => r.user_id === selectedId) ?? null;
 
-  const rowsToShow =
+  const comparisonMetrics =
     mine && theirs
       ? [
-          { label: "PJ", mine: mine.played, theirs: theirs.played, digits: 0, compare: false },
-          { label: "Victorias", mine: mine.win_rate, theirs: theirs.win_rate, digits: 0, suffix: "%", compare: true },
           {
-            label: "Goles/PJ",
+            label: "Partidos jugados",
+            mine: mine.played,
+            theirs: theirs.played,
+            digits: 0,
+            suffix: "",
+            compare: false,
+          },
+          {
+            label: "Efectividad",
+            mine: mine.win_rate,
+            theirs: theirs.win_rate,
+            digits: 0,
+            suffix: "%",
+            compare: true,
+          },
+          {
+            label: "Goles totales",
+            mine: mine.goals,
+            theirs: theirs.goals,
+            digits: 0,
+            suffix: "",
+            compare: true,
+          },
+          {
+            label: "Goles por partido",
             mine: perGame(mine.goals, mine.played),
             theirs: perGame(theirs.goals, theirs.played),
             digits: 2,
+            suffix: "",
             compare: true,
           },
           {
-            label: "Asist/PJ",
+            label: "Asistencias totales",
+            mine: mine.assists,
+            theirs: theirs.assists,
+            digits: 0,
+            suffix: "",
+            compare: true,
+          },
+          {
+            label: "Asistencias por partido",
             mine: perGame(mine.assists, mine.played),
             theirs: perGame(theirs.assists, theirs.played),
             digits: 2,
+            suffix: "",
             compare: true,
           },
-          { label: "MVP", mine: mine.mvps, theirs: theirs.mvps, digits: 0, compare: true },
-          { label: "Racha", mine: mine.streak, theirs: theirs.streak, digits: 0, compare: true },
+          {
+            label: "Premios MVP",
+            mine: mine.mvps,
+            theirs: theirs.mvps,
+            digits: 0,
+            suffix: "",
+            compare: true,
+          },
+          {
+            label: "Racha actual",
+            mine: mine.streak,
+            theirs: theirs.streak,
+            digits: 0,
+            suffix: "",
+            compare: true,
+          },
         ]
       : [];
 
   return (
-    <div className="space-y-3">
-      <div className="p-5 rounded-3xl" style={card}>
-        <p className="text-[10px] font-black uppercase tracking-widest text-gray-500 mb-1">Tu nombre</p>
-        <p className="text-xs text-gray-400 mb-3">
-          Es el nombre que ve tu amigo en la comparación.
+    <div className="space-y-6">
+      <div>
+        <h2 className="font-display text-3xl sm:text-4xl font-bold tracking-tight text-white">
+          Amigos y comparativa
+        </h2>
+        <p className="text-sm text-[#8fa196] mt-1">
+          Sumá a tus compañeros de fútbol y compará números por formato o temporada.
         </p>
-        <div className="flex gap-2">
-          <input
-            value={nameInput}
-            maxLength={20}
-            placeholder="Ej: Facu"
-            onChange={(e) => setNameInput(e.target.value)}
-            className="flex-1 bg-white/5 border border-white/10 rounded-xl p-3 text-base outline-none focus:border-green-500"
-            style={{ fontSize: "16px" }}
-          />
-          <button
-            type="button"
-            onClick={() => void onSaveName()}
-            disabled={savingName}
-            className="px-4 rounded-xl text-[10px] font-black uppercase text-black disabled:opacity-50"
-            style={{ background: "#22c55e" }}
-          >
-            {savingName ? "..." : "Guardar"}
-          </button>
-        </div>
       </div>
 
       {error && (
-        <p className="text-sm text-red-300 px-1">{error}</p>
+        <div
+          role="alert"
+          className="rounded-xl px-4 py-3 bg-red-500/10 border border-red-500/30 text-sm text-red-300"
+        >
+          {error}
+        </div>
       )}
       {notice && !error && (
-        <p className="text-sm text-green-300 px-1">{notice}</p>
-      )}
-
-      <div className="p-5 rounded-3xl" style={card}>
-        <p className="text-[10px] font-black uppercase tracking-widest text-gray-500 mb-3">Agregar por email</p>
-        <div className="flex gap-2">
-          <input
-            type="email"
-            value={email}
-            placeholder="amigo@email.com"
-            onChange={(e) => setEmail(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") {
-                e.preventDefault();
-                void onInviteByEmail();
-              }
-            }}
-            className="flex-1 bg-white/5 border border-white/10 rounded-xl p-3 text-base outline-none focus:border-green-500"
-            style={{ fontSize: "16px" }}
-          />
-          <button
-            type="button"
-            disabled={busy || !email.trim()}
-            onClick={() => void onInviteByEmail()}
-            className="px-4 rounded-xl text-[10px] font-black uppercase text-black disabled:opacity-50"
-            style={{ background: "#22c55e" }}
-          >
-            Invitar
-          </button>
-        </div>
-        <button
-          type="button"
-          disabled={busy}
-          onClick={() => void onCopyLink()}
-          className="w-full mt-3 py-3 rounded-xl text-[10px] font-black uppercase bg-white/10"
+        <div
+          role="status"
+          className="rounded-xl px-4 py-3 bg-emerald-500/10 border border-emerald-500/30 text-sm text-emerald-300"
         >
-          Copiar link de invitación
-        </button>
-        {inviteUrl && (
-          <p className="text-[11px] text-gray-400 mt-2 break-all">{inviteUrl}</p>
-        )}
-      </div>
-
-      {incoming.length > 0 && (
-        <div className="p-5 rounded-3xl space-y-3" style={card}>
-          <p className="text-[10px] font-black uppercase tracking-widest text-gray-500">Solicitudes</p>
-          {incoming.map((row) => (
-            <div key={row.friendship_id} className="flex items-center justify-between gap-2">
-              <span className="text-sm font-bold">{row.display_name}</span>
-              <div className="flex gap-2">
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() => void onRespond(row.friendship_id, true)}
-                  className="text-[9px] font-black uppercase text-black px-3 py-2 rounded-full"
-                  style={{ background: "#22c55e" }}
-                >
-                  Aceptar
-                </button>
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() => void onRespond(row.friendship_id, false)}
-                  className="text-[9px] font-black uppercase text-red-300 px-3 py-2 rounded-full bg-white/10"
-                >
-                  Rechazar
-                </button>
-              </div>
-            </div>
-          ))}
+          {notice}
         </div>
       )}
 
-      <div className="p-5 rounded-3xl" style={card}>
-        <p className="text-[10px] font-black uppercase tracking-widest text-gray-500 mb-3">Amigos</p>
-        {accepted.length === 0 && outgoing.length === 0 ? (
-          <p className="text-sm text-gray-400">Todavía no agregaste a nadie.</p>
-        ) : (
-          <ul className="space-y-2">
-            {outgoing.map((row) => (
-              <li key={row.friendship_id} className="flex items-center justify-between gap-2">
-                <div>
-                  <p className="text-sm font-bold">{row.display_name}</p>
-                  <p className="text-[9px] uppercase font-bold text-gray-500">Solicitud enviada</p>
-                </div>
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() => void onRemove(row.friendship_id)}
-                  className="text-[9px] font-black uppercase text-gray-400"
-                >
-                  Cancelar
-                </button>
-              </li>
-            ))}
-            {accepted.map((row) => (
-              <li key={row.friendship_id} className="flex items-center justify-between gap-2">
-                <button
-                  type="button"
-                  onClick={() => setSelectedId(row.user_id)}
-                  className="text-left min-w-0 flex-1"
-                >
-                  <p className="text-sm font-bold truncate">{row.display_name}</p>
-                  <p className="text-[9px] uppercase font-bold text-gray-500">Ver comparación</p>
-                </button>
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() => void onRemove(row.friendship_id)}
-                  className="text-[9px] font-black uppercase text-red-300"
-                >
-                  Quitar
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
-
-      {selected && (
-        <div className="p-5 rounded-3xl" style={card}>
-          <div className="flex items-center justify-between mb-3">
-            <h3 className="text-sm font-black uppercase" style={{ color: "#22c55e" }}>
-              Vos vs {selected.display_name}
-            </h3>
-            <button type="button" onClick={() => setSelectedId(null)} className="text-gray-400 text-lg">
-              ×
-            </button>
-          </div>
-
-          <div className="flex overflow-x-auto gap-2 pb-2 no-scrollbar">
-            <button type="button" onClick={() => setFormat("all")} className={chip(format === "all")}>
-              Global
-            </button>
-            {[5, 7, 8, 11].map((f) => (
-              <button key={f} type="button" onClick={() => setFormat(f)} className={chip(format === f)}>
-                F{f}
-              </button>
-            ))}
-          </div>
-          <div className="flex overflow-x-auto gap-2 pb-3 no-scrollbar">
-            <button type="button" onClick={() => setSeason("all")} className={chip(season === "all")}>
-              Todas
-            </button>
-            {years.map((year) => (
-              <button key={year} type="button" onClick={() => setSeason(year)} className={chip(season === year)}>
-                {year}
-              </button>
-            ))}
-          </div>
-
-          {busy && <p className="text-sm text-gray-400">Calculando...</p>}
-
-          {mine && theirs && (
-            <>
-              <div className="grid grid-cols-3 text-[10px] font-black uppercase text-gray-500 mb-2">
-                <span />
-                <span className="text-center text-white">Vos</span>
-                <span className="text-center">{selected.display_name}</span>
-              </div>
-              <div className="space-y-2">
-                {rowsToShow.map((row) => (
-                  <div key={row.label} className="grid grid-cols-3 items-center">
-                    <span className="text-[10px] font-black uppercase text-gray-400">{row.label}</span>
-                    <span
-                      className="text-center text-sm font-black"
-                      style={{ color: row.compare ? tone(row.mine, row.theirs, true) : "#fff" }}
-                    >
-                      {row.mine.toFixed(row.digits)}
-                      {row.suffix ?? ""}
-                    </span>
-                    <span
-                      className="text-center text-sm font-black"
-                      style={{ color: row.compare ? tone(row.mine, row.theirs, false) : "#fff" }}
-                    >
-                      {row.theirs.toFixed(row.digits)}
-                      {row.suffix ?? ""}
-                    </span>
-                  </div>
-                ))}
-              </div>
-              <p className="text-[10px] text-gray-500 mt-3 text-center">
-                {mine.wins}-{mine.draws}-{mine.losses}
-                {"  ·  "}
-                {theirs.wins}-{theirs.draws}-{theirs.losses}
-                {"  "}
-                V-E-D
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        {/* Left Column */}
+        <div className="lg:col-span-5 space-y-6">
+          {/* Unified Public Name banner -> links to Mi Perfil */}
+          <div className="surface-card rounded-2xl px-5 py-4 flex items-center justify-between gap-3">
+            <div className="min-w-0">
+              <p className="text-xs text-[#7c8f84]">Tu nombre público</p>
+              <p className="text-sm font-semibold text-white truncate mt-0.5">
+                {effectiveName || "Sin apodo configurado"}
               </p>
-            </>
+            </div>
+            <button
+              type="button"
+              onClick={onGoProfile}
+              className="h-9 px-3 rounded-xl bg-white/[0.05] hover:bg-white/[0.1] text-xs font-semibold text-emerald-400 hover:text-emerald-300 transition-colors shrink-0"
+            >
+              {effectiveName ? "Editar en Perfil" : "Configurar"}
+            </button>
+          </div>
+
+          {/* Agregar amigos */}
+          <div className="surface-card rounded-2xl p-5 space-y-3">
+            <p className="text-xs font-semibold text-[#8fa196]">Invitar amigos</p>
+            <div className="flex gap-2 min-w-0">
+              <input
+                type="email"
+                value={email}
+                placeholder="amigo@email.com"
+                onChange={(e) => setEmail(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    void onInviteByEmail();
+                  }
+                }}
+                className="flex-1 min-w-0 h-11 bg-[#111a15] border border-white/[0.08] rounded-xl px-3.5 text-sm text-white outline-none focus:border-emerald-500"
+                style={{ fontSize: "16px" }}
+              />
+              <button
+                type="button"
+                disabled={busy || !email.trim()}
+                onClick={() => void onInviteByEmail()}
+                className="h-11 px-4 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-black text-xs font-semibold transition-colors disabled:opacity-40 shrink-0"
+              >
+                Invitar
+              </button>
+            </div>
+
+            <div className="flex gap-2">
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => void onCopyLink()}
+                className="flex-1 h-11 rounded-xl bg-[#111a15] border border-white/[0.08] hover:border-white/20 text-xs font-semibold text-[#d5e0d9] inline-flex items-center justify-center gap-2 transition-colors"
+              >
+                {copiedLink ? (
+                  <IconCheck size={15} className="text-emerald-400" />
+                ) : (
+                  <IconCopy size={15} />
+                )}
+                <span>{copiedLink ? "Link copiado" : "Copiar link de invitación"}</span>
+              </button>
+
+              <button
+                type="button"
+                disabled={busy}
+                title="Revocar link anterior y generar uno nuevo"
+                aria-label="Regenerar link de invitación"
+                onClick={() => setConfirmRegenerate(true)}
+                className="w-11 h-11 rounded-xl bg-[#111a15] border border-white/[0.08] hover:border-white/20 text-[#9eb0a5] hover:text-white flex items-center justify-center transition-colors shrink-0"
+              >
+                <IconRefresh size={15} />
+              </button>
+            </div>
+
+            {inviteUrl && (
+              <div className="space-y-1">
+                <p className="font-mono-num text-[11px] text-[#7c8f84] break-all">{inviteUrl}</p>
+                {inviteExpiresAt && (
+                  <p className="text-[11px] text-[#6f8277]">
+                    Vence el {fmtMatchDate(inviteExpiresAt)}. Podés regenerarlo cuando quieras.
+                  </p>
+                )}
+              </div>
+            )}
+          </div>
+
+          {/* Solicitudes entrantes */}
+          {incoming.length > 0 && (
+            <div className="surface-card rounded-2xl overflow-hidden">
+              <div className="px-5 py-3.5 border-b border-white/[0.08] flex items-center justify-between">
+                <p className="text-xs font-semibold text-white">Solicitudes recibidas</p>
+                <span className="font-mono-num text-xs text-emerald-400 font-semibold">
+                  {incoming.length}
+                </span>
+              </div>
+              <ul className="divide-y divide-white/[0.06]">
+                {incoming.map((row) => (
+                  <li
+                    key={row.friendship_id}
+                    className="px-5 py-3.5 flex items-center justify-between gap-3"
+                  >
+                    <span className="text-sm font-semibold text-white truncate">
+                      {row.display_name}
+                    </span>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => void onRespond(row.friendship_id, true)}
+                        className="h-9 px-3 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-black text-xs font-semibold transition-colors"
+                      >
+                        Aceptar
+                      </button>
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => void onRespond(row.friendship_id, false)}
+                        className="h-9 px-3 rounded-lg bg-white/5 hover:bg-red-500/15 text-[#c7d3cc] hover:text-red-300 text-xs font-semibold transition-colors"
+                      >
+                        Rechazar
+                      </button>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+
+          {/* Lista de amigos */}
+          <div className="surface-card rounded-2xl overflow-hidden">
+            <div className="px-5 py-3.5 border-b border-white/[0.08] flex items-center justify-between">
+              <p className="text-xs font-semibold text-white">Tus amigos</p>
+              <span className="font-mono-num text-xs text-[#7c8f84]">{accepted.length}</span>
+            </div>
+
+            {accepted.length === 0 && outgoing.length === 0 ? (
+              <p className="p-5 text-sm text-[#8fa196]">
+                Todavía no agregaste a nadie. Invitá a un amigo por email o compartí tu link.
+              </p>
+            ) : (
+              <ul className="divide-y divide-white/[0.06]">
+                {accepted.map((row) => {
+                  const active = selectedId === row.user_id;
+                  return (
+                    <li
+                      key={row.friendship_id}
+                      className={`flex items-center justify-between gap-2 px-5 py-3.5 transition-colors ${
+                        active ? "bg-emerald-500/[0.08]" : "hover:bg-white/[0.02]"
+                      }`}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => setSelectedId(row.user_id)}
+                        className="flex-1 min-w-0 text-left"
+                      >
+                        <p
+                          className={`text-sm font-semibold truncate ${
+                            active ? "text-emerald-300" : "text-white"
+                          }`}
+                        >
+                          {row.display_name}
+                        </p>
+                        <p className="text-xs text-[#7c8f84] mt-0.5">
+                          {active ? "Comparando ahora" : "Tocá para comparar"}
+                        </p>
+                      </button>
+                      <button
+                        type="button"
+                        disabled={busy}
+                        aria-label={`Quitar a ${row.display_name}`}
+                        onClick={() => setFriendToDelete(row)}
+                        className="w-9 h-9 rounded-lg text-[#7c8f84] hover:text-red-400 hover:bg-red-500/10 flex items-center justify-center transition-colors shrink-0"
+                      >
+                        <IconTrash size={14} />
+                      </button>
+                    </li>
+                  );
+                })}
+
+                {outgoing.map((row) => (
+                  <li
+                    key={row.friendship_id}
+                    className="px-5 py-3.5 flex items-center justify-between gap-2"
+                  >
+                    <div className="min-w-0">
+                      <p className="text-sm font-medium text-[#c7d3cc] truncate">
+                        {row.display_name}
+                      </p>
+                      <p className="text-xs text-[#6f8277]">Solicitud enviada</p>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => setFriendToDelete(row)}
+                      className="text-xs font-semibold text-[#8fa196] hover:text-red-300 px-2 py-1"
+                    >
+                      Cancelar
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </div>
+
+        {/* Right Column: Head-to-Head Comparison Board */}
+        <div className="lg:col-span-7">
+          {!selected ? (
+            <div className="surface-card rounded-2xl p-10 text-center space-y-3">
+              <div className="w-12 h-12 rounded-2xl bg-white/[0.04] border border-white/[0.08] flex items-center justify-center mx-auto text-[#7c8f84]">
+                <IconUsers size={22} />
+              </div>
+              <h3 className="font-display text-2xl font-bold text-white">Compará tus números</h3>
+              <p className="text-sm text-[#8fa196] max-w-md mx-auto">
+                Cuando tengas un amigo aceptado, elegilo de la lista para ver su mano a mano en
+                efectividad, goles, asistencias, MVPs y racha.
+              </p>
+            </div>
+          ) : (
+            <div className="surface-card rounded-2xl p-5 sm:p-7 space-y-6">
+              {/* Header & Filters */}
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-white/[0.08]">
+                <div>
+                  <p className="text-xs font-medium text-[#8fa196]">Comparativa mano a mano</p>
+                  <h3 className="font-display text-3xl font-bold text-white mt-0.5">
+                    Vos <span className="text-[#5e7066] mx-1">vs</span>{" "}
+                    <span className="text-emerald-400">{selected.display_name}</span>
+                  </h3>
+                </div>
+
+                <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-2 w-full sm:w-auto">
+                  <div className="grid grid-cols-5 sm:inline-flex items-center gap-1 p-1 rounded-xl bg-[#051a0d]/80 border border-white/[0.08] w-full sm:w-auto">
+                    <button
+                      type="button"
+                      onClick={() => setFormat("all")}
+                      className={`px-2 sm:px-2.5 py-2 sm:py-1.5 rounded-lg text-xs font-semibold transition-colors text-center ${
+                        format === "all"
+                          ? "bg-emerald-500 text-black"
+                          : "text-[#8fa196] hover:text-white"
+                      }`}
+                    >
+                      Global
+                    </button>
+                    {[5, 7, 8, 11].map((f) => (
+                      <button
+                        key={f}
+                        type="button"
+                        onClick={() => setFormat(f)}
+                        className={`px-2 sm:px-2.5 py-2 sm:py-1.5 rounded-lg text-xs font-semibold transition-colors text-center ${
+                          format === f
+                            ? "bg-emerald-500 text-black"
+                            : "text-[#8fa196] hover:text-white"
+                        }`}
+                      >
+                        F{f}
+                      </button>
+                    ))}
+                  </div>
+
+                  <select
+                    aria-label="Temporada de comparación"
+                    value={String(season)}
+                    onChange={(e) =>
+                      setSeason(e.target.value === "all" ? "all" : Number(e.target.value))
+                    }
+                    className="h-10 sm:h-9 px-3 rounded-xl text-xs font-semibold border border-white/[0.08] outline-none focus:border-emerald-500 w-full sm:w-auto"
+                  >
+                    <option value="all">Todas las temporadas</option>
+                    {years.map((year) => (
+                      <option key={year} value={year}>
+                        {year}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              {comparing && (
+                <p className="text-sm text-[#8fa196] py-6 text-center">
+                  Calculando estadísticas...
+                </p>
+              )}
+
+              {!comparing && mine && theirs && (
+                <>
+                  {/* Top V-E-D Scoreboard */}
+                  <div className="grid grid-cols-2 gap-4 pb-6 border-b border-white/[0.08]">
+                    <div>
+                      <p className="text-xs font-semibold text-[#8fa196]">Vos</p>
+                      <p className="font-mono-num text-3xl font-bold text-white mt-1">
+                        {mine.win_rate.toFixed(0)}%
+                      </p>
+                      <p className="font-mono-num text-xs text-[#7c8f84] mt-0.5">
+                        {mine.wins}V · {mine.draws}E · {mine.losses}D ({mine.played} PJ)
+                      </p>
+                    </div>
+                    <div className="text-right">
+                      <p className="text-xs font-semibold text-[#8fa196] truncate">
+                        {selected.display_name}
+                      </p>
+                      <p className="font-mono-num text-3xl font-bold text-white mt-1">
+                        {theirs.win_rate.toFixed(0)}%
+                      </p>
+                      <p className="font-mono-num text-xs text-[#7c8f84] mt-0.5">
+                        {theirs.wins}V · {theirs.draws}E · {theirs.losses}D ({theirs.played} PJ)
+                      </p>
+                    </div>
+                  </div>
+
+                  {/* Comparative Bars */}
+                  <div className="space-y-4">
+                    {comparisonMetrics.map((m) => {
+                      const maxVal = Math.max(m.mine, m.theirs, 0.01);
+                      const mineWidth = Math.max(4, (m.mine / maxVal) * 100);
+                      const theirsWidth = Math.max(4, (m.theirs / maxVal) * 100);
+                      const mineAhead = m.compare && m.mine > m.theirs;
+                      const theirsAhead = m.compare && m.theirs > m.mine;
+
+                      return (
+                        <div key={m.label} className="space-y-1.5">
+                          <div className="grid grid-cols-[1fr_auto_1fr] items-baseline gap-3">
+                            <span
+                              className={`font-mono-num text-sm font-bold ${
+                                mineAhead ? "text-emerald-400" : "text-white"
+                              }`}
+                            >
+                              {m.mine.toFixed(m.digits)}
+                              {m.suffix}
+                            </span>
+                            <span className="text-xs font-medium text-[#8fa196] text-center">
+                              {m.label}
+                            </span>
+                            <span
+                              className={`font-mono-num text-sm font-bold text-right ${
+                                theirsAhead ? "text-emerald-400" : "text-white"
+                              }`}
+                            >
+                              {m.theirs.toFixed(m.digits)}
+                              {m.suffix}
+                            </span>
+                          </div>
+
+                          <div className="grid grid-cols-2 gap-1.5 h-2">
+                            <div className="bg-white/[0.05] rounded-l-full overflow-hidden flex justify-end">
+                              <div
+                                className={`h-full rounded-l-full ${
+                                  mineAhead ? "bg-emerald-500" : "bg-[#55695f]"
+                                }`}
+                                style={{ width: `${m.mine === 0 ? 0 : mineWidth}%` }}
+                              />
+                            </div>
+                            <div className="bg-white/[0.05] rounded-r-full overflow-hidden">
+                              <div
+                                className={`h-full rounded-r-full ${
+                                  theirsAhead ? "bg-emerald-500" : "bg-[#55695f]"
+                                }`}
+                                style={{ width: `${m.theirs === 0 ? 0 : theirsWidth}%` }}
+                              />
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </>
+              )}
+            </div>
           )}
         </div>
-      )}
+      </div>
+
+      <ConfirmDialog
+        open={Boolean(friendToDelete)}
+        title={
+          friendToDelete?.status === "accepted"
+            ? `¿Eliminar a ${friendToDelete.display_name}?`
+            : "Cancelar solicitud"
+        }
+        description={
+          friendToDelete?.status === "accepted"
+            ? `Dejarás de ver las estadísticas de ${friendToDelete.display_name} en tu comparativa. Podés volver a invitarlo más adelante.`
+            : `Se cancelará la solicitud pendiente enviada a ${friendToDelete?.display_name ?? "este usuario"}.`
+        }
+        confirmLabel={friendToDelete?.status === "accepted" ? "Eliminar amigo" : "Cancelar solicitud"}
+        variant="danger"
+        busy={busy}
+        onConfirm={onConfirmRemoveFriend}
+        onCancel={() => setFriendToDelete(null)}
+      />
+
+      <ConfirmDialog
+        open={confirmRegenerate}
+        title="Regenerar link de invitación"
+        description="El enlace anterior dejará de funcionar de inmediato y se generará uno nuevo válido por 7 días."
+        confirmLabel="Regenerar link"
+        busy={busy}
+        onConfirm={onConfirmRegenerateLink}
+        onCancel={() => setConfirmRegenerate(false)}
+      />
     </div>
   );
-}
-
-function chip(active: boolean) {
-  return `px-4 py-2 rounded-full text-[10px] font-black uppercase whitespace-nowrap ${
-    active ? "bg-green-500 text-black" : "bg-white/10 text-white"
-  }`;
 }

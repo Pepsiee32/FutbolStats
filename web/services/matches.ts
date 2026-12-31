@@ -1,8 +1,8 @@
-// web/services/matches.ts
 import { supabase } from "@/lib/supabase";
 import { translateError } from "@/utils/errorTranslations";
 
 export type MatchType = "friendly" | "tournament" | "cup";
+export type PlayerPosition = "gk" | "def" | "mid" | "fwd";
 
 export type Match = {
   id: string;
@@ -11,20 +11,19 @@ export type Match = {
   format: number | null;
   goals: number | null;
   assists: number | null;
-  // Marcador (opcional). Puede no existir en la tabla según tu schema.
-  goals_scored?: number | null; // goles de tu equipo
-  goals_conceded?: number | null; // goles del rival
-  goalsScored?: number | null; // compat (camelCase)
-  goalsConceded?: number | null; // compat (camelCase)
-  result: number | null;     // 1 win, 0 draw, -1 loss
+  goals_scored?: number | null;
+  goals_conceded?: number | null;
+  goalsScored?: number | null;
+  goalsConceded?: number | null;
+  result: number | null; // 1 win, 0 draw, -1 loss
   is_mvp: boolean;
-  isMvp?: boolean; // Compatibilidad con código existente
-  // Calificación subjetiva (1-10)
+  isMvp?: boolean;
   self_rating?: number | null;
   selfRating?: number | null;
-  // Tipo de partido
   match_type?: MatchType | null;
   matchType?: MatchType | null;
+  position?: PlayerPosition | null;
+  saves?: number | null;
   notes: string | null;
   created_at?: string;
   updated_at?: string;
@@ -36,66 +35,217 @@ export type CreateMatchRequest = {
   format?: number | null;
   goals?: number | null;
   assists?: number | null;
-  // Marcador (opcional). Se enviará solo si la tabla soporta estas columnas.
   goals_scored?: number | null;
   goals_conceded?: number | null;
-  goalsScored?: number | null; // compat (camelCase)
-  goalsConceded?: number | null; // compat (camelCase)
+  goalsScored?: number | null;
+  goalsConceded?: number | null;
   result: number | null;
   is_mvp: boolean;
-  isMvp?: boolean; // Compatibilidad con código existente
+  isMvp?: boolean;
   self_rating?: number | null;
   selfRating?: number | null;
   match_type?: MatchType | null;
   matchType?: MatchType | null;
+  position?: PlayerPosition | null;
+  saves?: number | null;
   notes?: string | null;
 };
 
 export type UpdateMatchRequest = CreateMatchRequest;
 
+type LocalMatchExtras = {
+  position?: PlayerPosition | null;
+  saves?: number | null;
+};
+
+const LOCAL_EXTRAS_KEY = "futstats:matchExtras:v1";
+
+function readLocalExtrasMap(): Record<string, LocalMatchExtras> {
+  if (typeof window === "undefined") return {};
+  try {
+    const raw = window.localStorage.getItem(LOCAL_EXTRAS_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === "object" ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+function writeLocalExtras(id: string, extras: LocalMatchExtras) {
+  if (typeof window === "undefined") return;
+  try {
+    const map = readLocalExtrasMap();
+    const hasAny = extras.position != null || extras.saves != null;
+    if (hasAny) {
+      map[id] = {
+        position: extras.position ?? null,
+        saves: extras.saves ?? null,
+      };
+    } else {
+      delete map[id];
+    }
+    window.localStorage.setItem(LOCAL_EXTRAS_KEY, JSON.stringify(map));
+  } catch {
+    // ignore storage errors
+  }
+}
+
+function deleteLocalExtras(id: string) {
+  if (typeof window === "undefined") return;
+  try {
+    const map = readLocalExtrasMap();
+    if (id in map) {
+      delete map[id];
+      window.localStorage.setItem(LOCAL_EXTRAS_KEY, JSON.stringify(map));
+    }
+  } catch {
+    // ignore
+  }
+}
+
+function normalizePosition(v: unknown): PlayerPosition | null {
+  if (v === "gk" || v === "def" || v === "mid" || v === "fwd") return v;
+  return null;
+}
+
+function normalizeSaves(v: unknown): number | null {
+  if (typeof v === "number" && Number.isFinite(v) && v >= 0) return Math.floor(v);
+  return null;
+}
+
+function hydrateMatch(
+  raw: Record<string, unknown>,
+  extrasMap: Record<string, LocalMatchExtras>,
+): Match {
+  const id = String(raw.id ?? "");
+  const local = extrasMap[id];
+  const dbPosition = normalizePosition(raw.position);
+  const dbSaves = normalizeSaves(raw.saves);
+
+  return {
+    ...(raw as unknown as Match),
+    isMvp: Boolean(raw.is_mvp ?? raw.isMvp),
+    goalsScored: (raw.goals_scored ?? raw.goalsScored ?? null) as number | null,
+    goalsConceded: (raw.goals_conceded ?? raw.goalsConceded ?? null) as number | null,
+    selfRating: (raw.self_rating ?? raw.selfRating ?? null) as number | null,
+    matchType: (raw.match_type ?? raw.matchType ?? "friendly") as MatchType,
+    position: dbPosition ?? normalizePosition(local?.position) ?? "mid",
+    saves: dbSaves ?? normalizeSaves(local?.saves),
+  };
+}
+
 let cachedScoreColumnsSupported: boolean | null = null;
+let cachedPositionColumnsSupported: boolean | null = null;
 
 async function scoreColumnsSupported(): Promise<boolean> {
   if (cachedScoreColumnsSupported !== null) return cachedScoreColumnsSupported;
 
-  // Si las columnas no existen, PostgREST devuelve un error de "column ... does not exist".
-  // Si hay cualquier otro error (RLS, etc.), también fallback a "false" para no romper.
-  const { error } = await supabase
-    .from("matches")
-    .select("goals_scored, goals_conceded")
-    .limit(1);
+  const { error } = await supabase.from("matches").select("goals_scored, goals_conceded").limit(1);
 
   cachedScoreColumnsSupported = !error;
   return cachedScoreColumnsSupported;
 }
 
+async function positionColumnsSupported(): Promise<boolean> {
+  if (cachedPositionColumnsSupported !== null) return cachedPositionColumnsSupported;
+
+  const { error } = await supabase.from("matches").select("position, saves").limit(1);
+
+  cachedPositionColumnsSupported = !error;
+  return cachedPositionColumnsSupported;
+}
+
+async function requireAuthUserId(): Promise<string> {
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) {
+    throw new Error("Debes estar autenticado para realizar esta acción");
+  }
+  return user.id;
+}
+
+function normalizeWritePayload(
+  req: CreateMatchRequest,
+  supportsScore: boolean,
+  supportsPosition: boolean,
+) {
+  const payload: Record<string, unknown> = { ...req };
+
+  if ("isMvp" in payload && !("is_mvp" in payload)) {
+    payload.is_mvp = payload.isMvp;
+  }
+  delete payload.isMvp;
+
+  if ("selfRating" in payload && !("self_rating" in payload)) {
+    payload.self_rating = payload.selfRating;
+  }
+  delete payload.selfRating;
+
+  if ("matchType" in payload && !("match_type" in payload)) {
+    payload.match_type = payload.matchType;
+  }
+  delete payload.matchType;
+
+  const extras: LocalMatchExtras = {
+    position: normalizePosition(req.position) ?? "mid",
+    saves: req.position === "gk" ? normalizeSaves(req.saves) : null,
+  };
+
+  if (!supportsScore) {
+    delete payload.goals_scored;
+    delete payload.goals_conceded;
+    delete payload.goalsScored;
+    delete payload.goalsConceded;
+  } else {
+    if ("goalsScored" in payload && !("goals_scored" in payload)) {
+      payload.goals_scored = payload.goalsScored;
+    }
+    if ("goalsConceded" in payload && !("goals_conceded" in payload)) {
+      payload.goals_conceded = payload.goalsConceded;
+    }
+    delete payload.goalsScored;
+    delete payload.goalsConceded;
+  }
+
+  if (!supportsPosition) {
+    delete payload.position;
+    delete payload.saves;
+  } else {
+    payload.position = extras.position;
+    payload.saves = extras.saves;
+  }
+
+  return { payload, extras };
+}
+
 export const matchesApi = {
+  usesLocalPositionFallback: (): boolean => cachedPositionColumnsSupported === false,
+
   list: async (): Promise<Match[]> => {
+    const userId = await requireAuthUserId();
     const { data, error } = await supabase
       .from("matches")
       .select("*")
+      .eq("user_id", userId)
       .order("date", { ascending: false });
 
     if (error) {
       throw new Error(translateError(error.message));
     }
 
-    // Mapear is_mvp a isMvp, self_rating a selfRating y match_type a matchType para compatibilidad
-    return (data || []).map((match: any) => ({
-      ...match,
-      isMvp: match.is_mvp,
-      goalsScored: match.goals_scored ?? match.goalsScored ?? null,
-      goalsConceded: match.goals_conceded ?? match.goalsConceded ?? null,
-      selfRating: match.self_rating ?? match.selfRating ?? null,
-      matchType: (match.match_type ?? match.matchType ?? "friendly") as MatchType,
-    }));
+    const extrasMap = readLocalExtrasMap();
+    return (data || []).map((match: Record<string, unknown>) => hydrateMatch(match, extrasMap));
   },
 
   get: async (id: string): Promise<Match> => {
+    const userId = await requireAuthUserId();
     const { data, error } = await supabase
       .from("matches")
       .select("*")
       .eq("id", id)
+      .eq("user_id", userId)
       .single();
 
     if (error) {
@@ -106,69 +256,21 @@ export const matchesApi = {
       throw new Error("Partido no encontrado");
     }
 
-    const anyData = data as any;
-
-    return {
-      ...anyData,
-      isMvp: anyData.is_mvp,
-      goalsScored: anyData.goals_scored ?? anyData.goalsScored ?? null,
-      goalsConceded: anyData.goals_conceded ?? anyData.goalsConceded ?? null,
-      selfRating: anyData.self_rating ?? anyData.selfRating ?? null,
-      matchType: (anyData.match_type ?? anyData.matchType ?? "friendly") as MatchType,
-    };
+    const extrasMap = readLocalExtrasMap();
+    return hydrateMatch(data as Record<string, unknown>, extrasMap);
   },
 
   create: async (req: CreateMatchRequest): Promise<Match> => {
-    // Mapear isMvp/selfRating a is_mvp/self_rating y matchType a match_type si vienen en el request
-    const payload: any = { ...req };
-    if ('isMvp' in payload && !('is_mvp' in payload)) {
-      payload.is_mvp = payload.isMvp;
-      delete payload.isMvp;
-    }
+    const userId = await requireAuthUserId();
+    const [supportsScore, supportsPosition] = await Promise.all([
+      scoreColumnsSupported(),
+      positionColumnsSupported(),
+    ]);
 
-    if ("selfRating" in payload && !("self_rating" in payload)) {
-      payload.self_rating = payload.selfRating;
-      delete payload.selfRating;
-    }
+    const { payload, extras } = normalizeWritePayload(req, supportsScore, supportsPosition);
+    payload.user_id = userId;
 
-    if ("matchType" in payload && !("match_type" in payload)) {
-      payload.match_type = payload.matchType;
-      delete payload.matchType;
-    }
-
-    // Marcador: mapear camelCase y/o eliminar si la tabla no tiene las columnas
-    const supportsScore = await scoreColumnsSupported();
-    if (!supportsScore) {
-      delete payload.goals_scored;
-      delete payload.goals_conceded;
-      delete payload.goalsScored;
-      delete payload.goalsConceded;
-    } else {
-      if ("goalsScored" in payload && !("goals_scored" in payload)) {
-        payload.goals_scored = payload.goalsScored;
-        delete payload.goalsScored;
-      }
-      if ("goalsConceded" in payload && !("goals_conceded" in payload)) {
-        payload.goals_conceded = payload.goalsConceded;
-        delete payload.goalsConceded;
-      }
-    }
-
-    // Obtener el usuario actual para asegurar que tenemos una sesión válida
-    const { data: { user } } = await supabase.auth.getUser();
-    if (!user) {
-      throw new Error("Debes estar autenticado para crear un partido");
-    }
-
-    // El user_id se asignará automáticamente por el trigger en la base de datos
-    // No es necesario (y no es seguro) pasarlo desde el cliente
-    // El trigger usará auth.uid() automáticamente
-
-    const { data, error } = await supabase
-      .from("matches")
-      .insert(payload)
-      .select()
-      .single();
+    const { data, error } = await supabase.from("matches").insert(payload).select().single();
 
     if (error) {
       throw new Error(translateError(error.message));
@@ -178,58 +280,30 @@ export const matchesApi = {
       throw new Error("Error al crear partido");
     }
 
-    const anyData = data as any;
+    const anyData = data as Record<string, unknown>;
+    const createdId = String(anyData.id ?? "");
+    if (!supportsPosition && createdId) {
+      writeLocalExtras(createdId, extras);
+    }
 
-    return {
-      ...anyData,
-      isMvp: anyData.is_mvp,
-      goalsScored: anyData.goals_scored ?? anyData.goalsScored ?? null,
-      goalsConceded: anyData.goals_conceded ?? anyData.goalsConceded ?? null,
-      selfRating: anyData.self_rating ?? anyData.selfRating ?? null,
-      matchType: (anyData.match_type ?? anyData.matchType ?? "friendly") as MatchType,
-    };
+    return hydrateMatch(anyData, readLocalExtrasMap());
   },
 
   update: async (id: string, req: UpdateMatchRequest): Promise<Match> => {
-    // Mapear isMvp/selfRating a is_mvp/self_rating y matchType a match_type si vienen en el request
-    const payload: any = { ...req };
-    if ('isMvp' in payload && !('is_mvp' in payload)) {
-      payload.is_mvp = payload.isMvp;
-      delete payload.isMvp;
-    }
+    const userId = await requireAuthUserId();
+    const [supportsScore, supportsPosition] = await Promise.all([
+      scoreColumnsSupported(),
+      positionColumnsSupported(),
+    ]);
 
-    if ("selfRating" in payload && !("self_rating" in payload)) {
-      payload.self_rating = payload.selfRating;
-      delete payload.selfRating;
-    }
-
-    if ("matchType" in payload && !("match_type" in payload)) {
-      payload.match_type = payload.matchType;
-      delete payload.matchType;
-    }
-
-    // Marcador: mapear camelCase y/o eliminar si la tabla no tiene las columnas
-    const supportsScore = await scoreColumnsSupported();
-    if (!supportsScore) {
-      delete payload.goals_scored;
-      delete payload.goals_conceded;
-      delete payload.goalsScored;
-      delete payload.goalsConceded;
-    } else {
-      if ("goalsScored" in payload && !("goals_scored" in payload)) {
-        payload.goals_scored = payload.goalsScored;
-        delete payload.goalsScored;
-      }
-      if ("goalsConceded" in payload && !("goals_conceded" in payload)) {
-        payload.goals_conceded = payload.goalsConceded;
-        delete payload.goalsConceded;
-      }
-    }
+    const { payload, extras } = normalizeWritePayload(req, supportsScore, supportsPosition);
+    delete payload.user_id;
 
     const { data, error } = await supabase
       .from("matches")
       .update(payload)
       .eq("id", id)
+      .eq("user_id", userId)
       .select()
       .single();
 
@@ -241,16 +315,11 @@ export const matchesApi = {
       throw new Error("Error al actualizar partido");
     }
 
-    const anyData = data as any;
+    if (!supportsPosition) {
+      writeLocalExtras(id, extras);
+    }
 
-    return {
-      ...anyData,
-      isMvp: anyData.is_mvp,
-      goalsScored: anyData.goals_scored ?? anyData.goalsScored ?? null,
-      goalsConceded: anyData.goals_conceded ?? anyData.goalsConceded ?? null,
-      selfRating: anyData.self_rating ?? anyData.selfRating ?? null,
-      matchType: (anyData.match_type ?? anyData.matchType ?? "friendly") as MatchType,
-    };
+    return hydrateMatch(data as Record<string, unknown>, readLocalExtrasMap());
   },
 
   renameOpponent: async (fromName: string, toName: string): Promise<number> => {
@@ -260,15 +329,12 @@ export const matchesApi = {
       throw new Error("El nombre del rival es requerido");
     }
 
-    const { data: { user } } = await supabase.auth.getUser();
-    if (!user) {
-      throw new Error("Debes estar autenticado para editar rivales");
-    }
-
+    const userId = await requireAuthUserId();
     const escaped = from.replace(/\\/g, "\\\\").replace(/%/g, "\\%").replace(/_/g, "\\_");
     const { data, error } = await supabase
       .from("matches")
       .update({ opponent: to })
+      .eq("user_id", userId)
       .ilike("opponent", escaped)
       .select("id");
 
@@ -280,22 +346,59 @@ export const matchesApi = {
   },
 
   remove: async (id: string): Promise<void> => {
+    const userId = await requireAuthUserId();
     const { error } = await supabase
       .from("matches")
       .delete()
-      .eq("id", id);
+      .eq("id", id)
+      .eq("user_id", userId);
 
     if (error) {
       throw new Error(translateError(error.message));
     }
+    deleteLocalExtras(id);
   },
 };
 
-
-// Helpers UI (texto)
 export function resultLabel(result: number | null | undefined) {
   if (result === 1) return "Ganado";
   if (result === 0) return "Empatado";
   if (result === -1) return "Perdido";
   return "Sin resultado";
+}
+
+export function positionLabel(position: PlayerPosition | null | undefined): string {
+  switch (position) {
+    case "gk":
+      return "Arquero";
+    case "def":
+      return "Defensor";
+    case "mid":
+      return "Mediocampista";
+    case "fwd":
+      return "Delantero";
+    default:
+      return "";
+  }
+}
+
+export function positionEmoji(position: PlayerPosition | null | undefined): string {
+  switch (position) {
+    case "gk":
+      return "🧤";
+    case "def":
+      return "🛡️";
+    case "mid":
+      return "⚙️";
+    case "fwd":
+      return "⚡";
+    default:
+      return "";
+  }
+}
+
+export function isCleanSheet(match: Match): boolean {
+  const ga = match.goalsConceded ?? match.goals_conceded;
+  const gf = match.goalsScored ?? match.goals_scored;
+  return typeof ga === "number" && typeof gf === "number" && ga === 0;
 }

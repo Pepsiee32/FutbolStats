@@ -4,7 +4,15 @@ import { useState, FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { auth } from "@/services/auth";
+import { inviteNextPath } from "@/services/friends";
 import { translateError } from "@/utils/errorTranslations";
+import { validatePasswordStrength } from "@/utils/stats";
+import { IconEye, IconEyeOff } from "../components/Icons";
+
+function errorMessage(err: unknown, fallback: string) {
+  if (err instanceof Error && err.message) return err.message;
+  return fallback;
+}
 
 export default function RegisterPage() {
   const router = useRouter();
@@ -12,212 +20,185 @@ export default function RegisterPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
-  const [msg, setMsg] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [success, setSuccess] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
+    setError(null);
+    setSuccess(null);
 
-    if (!email || !password || !confirmPassword) {
-      setMsg("Por favor completa todos los campos");
+    if (!email.trim() || !password || !confirmPassword) {
+      setError("Por favor completá todos los campos");
       return;
     }
 
     if (password !== confirmPassword) {
-      setMsg("Las contraseñas no coinciden");
+      setError("Las contraseñas no coinciden");
       return;
     }
 
-    if (password.length < 6) {
-      setMsg("La contraseña debe tener al menos 6 caracteres");
-      return;
-    }
-
-    // Validación adicional en frontend para mejor UX
-    const hasNumber = /\d/.test(password);
-    const hasUpper = /[A-Z]/.test(password);
-    const hasLower = /[a-z]/.test(password);
-
-    const errors: string[] = [];
-    if (!hasNumber) errors.push("un número");
-    if (!hasUpper) errors.push("una mayúscula");
-    if (!hasLower) errors.push("una minúscula");
-
-    if (errors.length > 0) {
-      setMsg(`La contraseña debe contener al menos: ${errors.join(", ")}`);
+    const strengthError = validatePasswordStrength(password);
+    if (strengthError) {
+      setError(strengthError);
       return;
     }
 
     try {
       setLoading(true);
-      setMsg("Creando cuenta...");
       await auth.register(email, password);
-      setMsg("OK ✅ Cuenta creada. Redirigiendo...");
-      setTimeout(() => {
-        const next = new URLSearchParams(window.location.search).get("next") || "";
-        const safe = next.startsWith("/invite/") && !next.startsWith("//") ? next : "";
-        router.push(safe ? `/login?next=${encodeURIComponent(safe)}` : "/login");
-      }, 1500);
-    } catch (e: any) {
-      const errorMessage = e.message ?? String(e) ?? "Error desconocido";
-      setMsg(`Error ❌ ${translateError(errorMessage)}`);
+      setSuccess("Cuenta creada. Revisá tu email para confirmarla o iniciá sesión.");
+      const next = inviteNextPath();
+      router.push(next === "/" ? "/login" : `/login?next=${encodeURIComponent(next)}`);
+    } catch (err: unknown) {
+      setError(translateError(errorMessage(err, "No se pudo crear la cuenta")));
     } finally {
       setLoading(false);
     }
   }
 
   return (
-    <div
-      className="min-h-screen text-white font-sans flex flex-col"
-      style={{
-        backgroundColor: "#052e16",
-        backgroundImage: `
-          linear-gradient(to bottom, transparent 49.8%, rgba(255,255,255,0.15) 49.8%, rgba(255,255,255,0.15) 50.2%, transparent 50.2%),
-          radial-gradient(circle at center 50%, transparent 14.8%, rgba(255,255,255,0.15) 15%, rgba(255,255,255,0.15) 15.5%, transparent 15.7%),
-          repeating-linear-gradient(90deg, #052e16 0px, #052e16 100px, #063e1e 100px, #063e1e 200px)
-        `,
-        backgroundAttachment: "fixed",
-      }}
-    >
-      {/* Top nav */}
-      <nav className="bg-black/60 border-b border-white/10 p-4 backdrop-blur-md">
-        <div className="container mx-auto flex justify-between items-center">
-          <h1 className="text-xl font-black italic uppercase tracking-tighter">
-            Fut<span style={{ color: "#22c55e" }}>Stats</span>
-          </h1>
-        </div>
-      </nav>
+    <div className="min-h-screen text-[#f4f8f5] flex flex-col">
+      <header className="h-14 px-4 sm:px-6 bg-[#041d0f]/80 backdrop-blur-md border-b border-white/[0.11] flex items-center">
+        <Link href="/login" className="font-display text-2xl font-bold tracking-tight text-white">
+          Fut<span className="text-emerald-400">Stats</span>
+        </Link>
+      </header>
 
-      {/* Main content */}
       <main className="flex-1 flex items-center justify-center p-4">
-        <div
-          className="w-full max-w-md p-8 rounded-3xl"
-          style={{
-            background: "rgba(10, 25, 10, 0.9)",
-            backdropFilter: "blur(12px)",
-            border: "1px solid rgba(255,255,255,0.1)",
-          }}
-        >
-          <h2 className="text-2xl font-black italic uppercase text-center mb-2">
-            Crear Cuenta
-          </h2>
-          <p className="text-[10px] text-gray-400 text-center mb-6 uppercase tracking-widest">
-            Únete a FutStats
-          </p>
+        <div className="w-full max-w-md surface-card rounded-2xl p-6 sm:p-8 space-y-6">
+          <div className="text-center space-y-1">
+            <h1 className="font-display text-3xl sm:text-4xl font-bold tracking-tight text-white">
+              Crear cuenta
+            </h1>
+            <p className="text-sm text-[#8fa196]">
+              Registrá tus partidos y seguí tu evolución en cancha.
+            </p>
+          </div>
 
           <form onSubmit={onSubmit} className="space-y-4">
             <div>
-              <label className="block text-[10px] font-black uppercase text-gray-400 mb-2">
+              <label htmlFor="reg-email" className="block text-xs font-semibold text-[#8fa196] mb-1.5">
                 Email
               </label>
               <input
+                id="reg-email"
                 type="email"
+                autoComplete="email"
                 placeholder="tu@email.com"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                className="w-full bg-white/5 border border-white/10 rounded-xl p-3 text-base outline-none focus:border-green-500 transition-colors"
                 required
                 disabled={loading}
-                style={{ fontSize: '16px' }}
+                className="w-full h-11 bg-[#111a15] border border-white/[0.08] rounded-xl px-3.5 text-sm text-white outline-none focus:border-emerald-500 transition-colors disabled:opacity-50"
+                style={{ fontSize: "16px" }}
               />
             </div>
 
             <div>
-              <label className="block text-[10px] font-black uppercase text-gray-400 mb-2">
+              <label htmlFor="reg-password" className="block text-xs font-semibold text-[#8fa196] mb-1.5">
                 Contraseña
               </label>
               <div className="relative">
                 <input
+                  id="reg-password"
                   type={showPassword ? "text" : "password"}
-                  placeholder="••••••••"
+                  autoComplete="new-password"
+                  placeholder="Mínimo 8 caracteres"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  className="w-full bg-white/5 border border-white/10 rounded-xl p-3 pr-10 text-base outline-none focus:border-green-500 transition-colors"
                   required
+                  minLength={8}
                   disabled={loading}
-                  minLength={6}
-                  style={{ fontSize: '16px' }}
+                  className="w-full h-11 bg-[#111a15] border border-white/[0.08] rounded-xl px-3.5 pr-11 text-sm text-white outline-none focus:border-emerald-500 transition-colors disabled:opacity-50"
+                  style={{ fontSize: "16px" }}
                 />
                 <button
                   type="button"
-                  onClick={() => setShowPassword(!showPassword)}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-white transition-colors"
+                  aria-label={showPassword ? "Ocultar contraseña" : "Mostrar contraseña"}
+                  onClick={() => setShowPassword((v) => !v)}
                   disabled={loading}
-                  style={{ cursor: loading ? 'not-allowed' : 'pointer' }}
+                  className="absolute right-1.5 top-1/2 -translate-y-1/2 w-9 h-9 rounded-lg text-[#8fa196] hover:text-white flex items-center justify-center transition-colors"
                 >
-                  <i className={`fas ${showPassword ? 'fa-eye-slash' : 'fa-eye'}`} style={{ fontSize: 16 }}></i>
+                  {showPassword ? <IconEyeOff size={16} /> : <IconEye size={16} />}
                 </button>
               </div>
+              <p className="text-[11px] text-[#6f8277] mt-1">
+                Usá al menos 8 caracteres con mayúscula, minúscula y un número.
+              </p>
             </div>
 
             <div>
-              <label className="block text-[10px] font-black uppercase text-gray-400 mb-2">
-                Confirmar Contraseña
+              <label
+                htmlFor="reg-confirm"
+                className="block text-xs font-semibold text-[#8fa196] mb-1.5"
+              >
+                Confirmar contraseña
               </label>
               <div className="relative">
                 <input
+                  id="reg-confirm"
                   type={showConfirmPassword ? "text" : "password"}
-                  placeholder="••••••••"
+                  autoComplete="new-password"
+                  placeholder="Repetí tu contraseña"
                   value={confirmPassword}
                   onChange={(e) => setConfirmPassword(e.target.value)}
-                  className="w-full bg-white/5 border border-white/10 rounded-xl p-3 pr-10 text-base outline-none focus:border-green-500 transition-colors"
                   required
+                  minLength={8}
                   disabled={loading}
-                  minLength={6}
-                  style={{ fontSize: '16px' }}
+                  className="w-full h-11 bg-[#111a15] border border-white/[0.08] rounded-xl px-3.5 pr-11 text-sm text-white outline-none focus:border-emerald-500 transition-colors disabled:opacity-50"
+                  style={{ fontSize: "16px" }}
                 />
                 <button
                   type="button"
-                  onClick={() => setShowConfirmPassword(!showConfirmPassword)}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-white transition-colors"
+                  aria-label={showConfirmPassword ? "Ocultar contraseña" : "Mostrar contraseña"}
+                  onClick={() => setShowConfirmPassword((v) => !v)}
                   disabled={loading}
-                  style={{ cursor: loading ? 'not-allowed' : 'pointer' }}
+                  className="absolute right-1.5 top-1/2 -translate-y-1/2 w-9 h-9 rounded-lg text-[#8fa196] hover:text-white flex items-center justify-center transition-colors"
                 >
-                  <i className={`fas ${showConfirmPassword ? 'fa-eye-slash' : 'fa-eye'}`} style={{ fontSize: 16 }}></i>
+                  {showConfirmPassword ? <IconEyeOff size={16} /> : <IconEye size={16} />}
                 </button>
               </div>
             </div>
 
-            {msg && (
+            {error && (
               <div
-                className="p-3 rounded-xl text-xs text-center"
-                style={{
-                  background: msg.includes("Error")
-                    ? "rgba(239, 68, 68, 0.1)"
-                    : "rgba(34, 197, 94, 0.1)",
-                  border: `1px solid ${
-                    msg.includes("Error") ? "rgba(239, 68, 68, 0.3)" : "rgba(34, 197, 94, 0.3)"
-                  }`,
-                  color: msg.includes("Error") ? "#fca5a5" : "#86efac",
-                }}
+                role="alert"
+                className="rounded-xl px-3.5 py-2.5 bg-red-500/10 border border-red-500/30 text-xs text-red-300"
               >
-                {msg}
+                {error}
+              </div>
+            )}
+            {success && (
+              <div
+                role="status"
+                className="rounded-xl px-3.5 py-2.5 bg-emerald-500/10 border border-emerald-500/30 text-xs text-emerald-300"
+              >
+                {success}
               </div>
             )}
 
             <button
               type="submit"
               disabled={loading}
-              className="w-full text-black font-black py-4 rounded-xl uppercase text-xs tracking-widest transition-all disabled:opacity-50 disabled:cursor-not-allowed"
-              style={{ background: "#22c55e" }}
+              className="w-full h-12 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-black font-semibold text-sm transition-colors disabled:opacity-50 cursor-pointer"
             >
-              {loading ? "Creando cuenta..." : "Crear Cuenta"}
+              {loading ? "Creando cuenta..." : "Crear cuenta"}
             </button>
-
-            <div className="text-center pt-4 border-t border-white/10">
-              <p className="text-[10px] text-gray-400 mb-2">
-                ¿Ya tienes una cuenta?
-              </p>
-              <Link
-                href="/login"
-                className="text-[10px] font-black uppercase text-green-400 hover:text-green-300 transition-colors"
-              >
-                Iniciar Sesión
-              </Link>
-            </div>
           </form>
+
+          <p className="text-center text-xs text-[#8fa196] pt-4 border-t border-white/[0.08]">
+            ¿Ya tenés cuenta?{" "}
+            <Link
+              href="/login"
+              className="font-semibold text-emerald-400 hover:text-emerald-300 transition-colors"
+            >
+              Iniciar sesión
+            </Link>
+          </p>
         </div>
       </main>
     </div>

@@ -1,0 +1,413 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import type { Match, MatchType, PlayerPosition, UpdateMatchRequest } from "@/services/matches";
+import { extractDatePart, todayLocalIso, toStableIsoDate } from "@/utils/dates";
+import { validateMatchConsistency } from "@/utils/stats";
+import MatchPositionVenueFields from "./MatchPositionVenueFields";
+import { IconStar, IconX } from "./Icons";
+
+type EditMatchModalProps = {
+  match: Match | null;
+  ratingColor: (score: number | null | undefined) => string;
+  onClose: () => void;
+  onSave: (id: string, payload: UpdateMatchRequest) => Promise<void>;
+  onError: (msg: string) => void;
+};
+
+export default function EditMatchModal({
+  match,
+  ratingColor,
+  onClose,
+  onSave,
+  onError,
+}: EditMatchModalProps) {
+  const [date, setDate] = useState(() =>
+    match ? (extractDatePart(match.date) ?? todayLocalIso()) : todayLocalIso(),
+  );
+  const [opponent, setOpponent] = useState(() => match?.opponent ?? "");
+  const [format, setFormat] = useState(() => match?.format ?? 5);
+  const [matchType, setMatchType] = useState<MatchType>(
+    () => (match?.matchType ?? match?.match_type ?? "friendly") as MatchType,
+  );
+  const [goalsScored, setGoalsScored] = useState(
+    () => match?.goalsScored ?? match?.goals_scored ?? 0,
+  );
+  const [goalsConceded, setGoalsConceded] = useState(
+    () => match?.goalsConceded ?? match?.goals_conceded ?? 0,
+  );
+  const [goals, setGoals] = useState(() => match?.goals ?? 0);
+  const [assists, setAssists] = useState(() => match?.assists ?? 0);
+  const [position, setPosition] = useState<PlayerPosition>(() => match?.position ?? "mid");
+  const [saves, setSaves] = useState(() => match?.saves ?? 0);
+  const [selfRating, setSelfRating] = useState(
+    () => match?.selfRating ?? match?.self_rating ?? 7,
+  );
+  const [isMvp, setIsMvp] = useState(() => Boolean(match?.isMvp ?? match?.is_mvp));
+  const [notes, setNotes] = useState(() => match?.notes ?? "");
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    if (!match) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !saving) onClose();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [match, saving, onClose]);
+
+  if (!match) return null;
+
+  function handleTeamGoalsDelta(delta: number) {
+    setGoalsScored((prev) => {
+      const next = Math.max(0, Math.min(99, prev + delta));
+      if (goals > next) {
+        setGoals(next);
+      }
+      if (goals + assists > next) {
+        setAssists(Math.max(0, next - Math.min(goals, next)));
+      }
+      return next;
+    });
+  }
+
+  function handleMyGoalsDelta(delta: number) {
+    setGoals((prev) => {
+      const next = Math.max(0, Math.min(50, prev + delta));
+      if (next + assists > goalsScored) {
+        setGoalsScored(Math.min(99, next + assists));
+      }
+      return next;
+    });
+  }
+
+  function handleAssistsDelta(delta: number) {
+    setAssists((prev) => {
+      const next = Math.max(0, Math.min(50, prev + delta));
+      if (goals + next > goalsScored) {
+        setGoalsScored(Math.min(99, goals + next));
+      }
+      return next;
+    });
+  }
+
+  async function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!match || saving) return;
+
+    const check = validateMatchConsistency({
+      date,
+      opponent,
+      goalsScored,
+      goalsConceded,
+      goals,
+      assists,
+    });
+    if (!check.ok) {
+      onError(check.error);
+      return;
+    }
+
+    const result = goalsScored > goalsConceded ? 1 : goalsScored < goalsConceded ? -1 : 0;
+
+    try {
+      setSaving(true);
+      await onSave(match.id, {
+        date: toStableIsoDate(date),
+        opponent: opponent.trim(),
+        format,
+        matchType,
+        goalsScored,
+        goalsConceded,
+        goals,
+        assists,
+        result,
+        isMvp,
+        is_mvp: isMvp,
+        selfRating,
+        position,
+        saves: position === "gk" ? saves : null,
+        notes: notes.trim() || null,
+      });
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="edit-match-title"
+      className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 overflow-y-auto"
+      onClick={() => {
+        if (!saving) onClose();
+      }}
+    >
+      <div
+        className="w-full max-w-lg surface-card rounded-2xl p-4 sm:p-6 my-4 sm:my-8 max-h-[90vh] overflow-y-auto space-y-5"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="flex items-center justify-between">
+          <h3 id="edit-match-title" className="font-display text-2xl font-bold text-white">
+            Editar partido
+          </h3>
+          <button
+            type="button"
+            disabled={saving}
+            aria-label="Cerrar"
+            onClick={onClose}
+            className="w-9 h-9 rounded-xl bg-white/5 text-[#9eb0a5] hover:text-white flex items-center justify-center"
+          >
+            <IconX size={18} />
+          </button>
+        </div>
+
+        <form onSubmit={handleSubmit} className="space-y-5">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs font-semibold text-[#8fa196] mb-1.5">Fecha</label>
+              <input
+                type="date"
+                value={date}
+                max={todayLocalIso()}
+                required
+                onChange={(e) => setDate(e.target.value)}
+                className="w-full h-11 bg-[#111a15] border border-white/[0.08] rounded-xl px-3 text-sm text-white outline-none focus:border-emerald-500"
+                style={{ fontSize: "16px" }}
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-[#8fa196] mb-1.5">Rival</label>
+              <input
+                type="text"
+                value={opponent}
+                maxLength={50}
+                required
+                onChange={(e) => setOpponent(e.target.value)}
+                className="w-full h-11 bg-[#111a15] border border-white/[0.08] rounded-xl px-3 text-sm text-white outline-none focus:border-emerald-500"
+                style={{ fontSize: "16px" }}
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs font-semibold text-[#8fa196] mb-1.5">Formato</label>
+              <div className="grid grid-cols-4 gap-1.5">
+                {[5, 7, 8, 11].map((f) => (
+                  <button
+                    key={f}
+                    type="button"
+                    onClick={() => setFormat(f)}
+                    className={`h-11 rounded-lg text-xs font-semibold border ${
+                      format === f
+                        ? "bg-emerald-500 text-black border-emerald-500"
+                        : "bg-[#111a15] text-[#c7d3cc] border-white/[0.08]"
+                    }`}
+                  >
+                    F{f}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-[#8fa196] mb-1.5">
+                Competencia
+              </label>
+              <select
+                value={matchType}
+                onChange={(e) => setMatchType(e.target.value as MatchType)}
+                className="w-full h-11 px-3 rounded-lg text-xs font-semibold border border-white/[0.08] outline-none focus:border-emerald-500"
+              >
+                <option value="friendly">Amistoso</option>
+                <option value="tournament">Torneo</option>
+                <option value="cup">Copa</option>
+              </select>
+            </div>
+          </div>
+
+          {/* Marcador */}
+          <div className="flex flex-col gap-3 sm:grid sm:grid-cols-2 sm:gap-4 pt-3 border-t border-white/[0.08]">
+            <div className="flex items-center justify-between gap-3 sm:flex-col sm:justify-center sm:gap-1.5">
+              <span className="text-sm sm:text-xs text-[#c7d3cc] sm:text-[#7c8f84]">Tu equipo</span>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  aria-label="Restar gol a tu equipo"
+                  onClick={() => handleTeamGoalsDelta(-1)}
+                  className="w-11 h-11 rounded-xl bg-[#111a15] border border-white/[0.08]"
+                >
+                  –
+                </button>
+                <span className="font-mono-num text-2xl font-bold w-9 text-center text-emerald-400">
+                  {goalsScored}
+                </span>
+                <button
+                  type="button"
+                  aria-label="Sumar gol a tu equipo"
+                  onClick={() => handleTeamGoalsDelta(1)}
+                  className="w-11 h-11 rounded-xl bg-[#111a15] border border-white/[0.08]"
+                >
+                  +
+                </button>
+              </div>
+            </div>
+            <div className="flex items-center justify-between gap-3 sm:flex-col sm:justify-center sm:gap-1.5">
+              <span className="text-sm sm:text-xs text-[#c7d3cc] sm:text-[#7c8f84]">Rival</span>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  aria-label="Restar gol al rival"
+                  onClick={() => setGoalsConceded((v) => Math.max(0, v - 1))}
+                  className="w-11 h-11 rounded-xl bg-[#111a15] border border-white/[0.08]"
+                >
+                  –
+                </button>
+                <span className="font-mono-num text-2xl font-bold w-9 text-center text-white">
+                  {goalsConceded}
+                </span>
+                <button
+                  type="button"
+                  aria-label="Sumar gol al rival"
+                  onClick={() => setGoalsConceded((v) => Math.min(99, v + 1))}
+                  className="w-11 h-11 rounded-xl bg-[#111a15] border border-white/[0.08]"
+                >
+                  +
+                </button>
+              </div>
+            </div>
+          </div>
+
+          {/* Goles & Asistencias */}
+          <div className="flex flex-col gap-3 sm:grid sm:grid-cols-2 sm:gap-4 pt-3 border-t border-white/[0.08]">
+            <div className="flex items-center justify-between gap-3 sm:flex-col sm:justify-center sm:gap-1.5">
+              <span className="text-sm sm:text-xs text-[#c7d3cc] sm:text-[#7c8f84]">Tus goles</span>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  aria-label="Restar gol personal"
+                  onClick={() => handleMyGoalsDelta(-1)}
+                  className="w-11 h-11 rounded-xl bg-[#111a15] border border-white/[0.08]"
+                >
+                  –
+                </button>
+                <span className="font-mono-num text-xl font-bold w-9 text-center text-emerald-400">
+                  {goals}
+                </span>
+                <button
+                  type="button"
+                  aria-label="Sumar gol personal"
+                  onClick={() => handleMyGoalsDelta(1)}
+                  className="w-11 h-11 rounded-xl bg-[#111a15] border border-white/[0.08]"
+                >
+                  +
+                </button>
+              </div>
+            </div>
+            <div className="flex items-center justify-between gap-3 sm:flex-col sm:justify-center sm:gap-1.5">
+              <span className="text-sm sm:text-xs text-[#c7d3cc] sm:text-[#7c8f84]">
+                Asistencias
+              </span>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  aria-label="Restar asistencia"
+                  onClick={() => handleAssistsDelta(-1)}
+                  className="w-11 h-11 rounded-xl bg-[#111a15] border border-white/[0.08]"
+                >
+                  –
+                </button>
+                <span className="font-mono-num text-xl font-bold w-9 text-center text-sky-400">
+                  {assists}
+                </span>
+                <button
+                  type="button"
+                  aria-label="Sumar asistencia"
+                  onClick={() => handleAssistsDelta(1)}
+                  className="w-11 h-11 rounded-xl bg-[#111a15] border border-white/[0.08]"
+                >
+                  +
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div className="pt-3 border-t border-white/[0.08]">
+            <MatchPositionVenueFields
+              position={position}
+              onPositionChange={setPosition}
+              saves={saves}
+              onSavesChange={setSaves}
+              goalsConceded={goalsConceded}
+            />
+          </div>
+
+          <div className="pt-3 border-t border-white/[0.08] space-y-3">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-semibold text-[#8fa196]">Calificación</span>
+              <span
+                className="font-mono-num text-base font-bold"
+                style={{ color: ratingColor(selfRating) }}
+              >
+                {selfRating} / 10
+              </span>
+            </div>
+            <input
+              type="range"
+              min={1}
+              max={10}
+              value={selfRating}
+              onChange={(e) => setSelfRating(Number(e.target.value))}
+              className="w-full h-2 rounded-full bg-white/10 appearance-none cursor-pointer"
+              style={{ accentColor: ratingColor(selfRating) }}
+            />
+
+            <button
+              type="button"
+              onClick={() => setIsMvp((v) => !v)}
+              className={`w-full h-11 rounded-xl border text-xs font-semibold inline-flex items-center justify-center gap-2 ${
+                isMvp
+                  ? "bg-amber-400/15 border-amber-400/60 text-amber-300"
+                  : "bg-[#111a15] border-white/[0.08] text-[#c7d3cc]"
+              }`}
+            >
+              <IconStar size={14} filled={isMvp} />
+              <span>{isMvp ? "MVP del partido" : "Marcar como MVP"}</span>
+            </button>
+          </div>
+
+          <div>
+            <label className="block text-xs font-semibold text-[#8fa196] mb-1.5">Notas</label>
+            <textarea
+              value={notes}
+              maxLength={100}
+              rows={2}
+              onChange={(e) => setNotes(e.target.value.slice(0, 100))}
+              className="w-full bg-[#111a15] border border-white/[0.08] rounded-xl p-3 text-sm text-white outline-none focus:border-emerald-500 resize-none"
+              style={{ fontSize: "16px" }}
+            />
+          </div>
+
+          <div className="flex items-center justify-end gap-2 pt-2">
+            <button
+              type="button"
+              disabled={saving}
+              onClick={onClose}
+              className="h-11 px-4 rounded-xl bg-white/5 text-xs font-semibold text-[#c7d3cc] hover:text-white disabled:opacity-40"
+            >
+              Cancelar
+            </button>
+            <button
+              type="submit"
+              disabled={saving}
+              className="h-11 px-5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-black text-xs font-semibold disabled:opacity-50"
+            >
+              {saving ? "Guardando..." : "Guardar cambios"}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}

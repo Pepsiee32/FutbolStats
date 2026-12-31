@@ -6,180 +6,140 @@ import Link from "next/link";
 import { auth } from "@/services/auth";
 import { translateError } from "@/utils/errorTranslations";
 
+function errorMessage(err: unknown, fallback: string) {
+  if (err instanceof Error && err.message) return err.message;
+  return fallback;
+}
+
 export default function ForgotPasswordPage() {
   const router = useRouter();
 
   const [email, setEmail] = useState("");
-  const [msg, setMsg] = useState("");
+  const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [emailSent, setEmailSent] = useState(false);
 
-  // Redirigir si el usuario ya está autenticado
   useEffect(() => {
-    const checkAuth = async () => {
-      try {
-        await auth.me();
-        // Si el usuario está autenticado, redirigir al inicio
-        router.replace("/");
-      } catch {
+    let active = true;
+    auth
+      .me()
+      .then(() => {
+        if (active) router.replace("/");
+      })
+      .catch(() => {
         // Usuario no autenticado, puede continuar
-      }
+      });
+    return () => {
+      active = false;
     };
-    checkAuth();
   }, [router]);
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
-    if (!email) {
-      setMsg("Por favor ingresa tu email");
+    setError(null);
+    if (!email.trim()) {
+      setError("Por favor ingresá tu email");
       return;
     }
 
     try {
       setLoading(true);
-      setMsg("Enviando email de recuperación...");
       await auth.resetPassword(email);
       setEmailSent(true);
-      setMsg("✅ Email enviado correctamente");
-    } catch (e: any) {
-      const errorMessage = e.message ?? String(e) ?? "Error desconocido";
-      setMsg(`Error ❌ ${translateError(errorMessage)}`);
+    } catch (err: unknown) {
+      setError(translateError(errorMessage(err, "No se pudo procesar la solicitud")));
     } finally {
       setLoading(false);
     }
   }
 
   return (
-    <div
-      className="min-h-screen text-white font-sans flex flex-col"
-      style={{
-        backgroundColor: "#052e16",
-        backgroundImage: `
-          linear-gradient(to bottom, transparent 49.8%, rgba(255,255,255,0.15) 49.8%, rgba(255,255,255,0.15) 50.2%, transparent 50.2%),
-          radial-gradient(circle at center 50%, transparent 14.8%, rgba(255,255,255,0.15) 15%, rgba(255,255,255,0.15) 15.5%, transparent 15.7%),
-          repeating-linear-gradient(90deg, #052e16 0px, #052e16 100px, #063e1e 100px, #063e1e 200px)
-        `,
-        backgroundAttachment: "fixed",
-      }}
-    >
-      {/* Top nav */}
-      <nav className="bg-black/60 border-b border-white/10 p-4 backdrop-blur-md">
-        <div className="container mx-auto flex justify-between items-center">
-          <h1 className="text-xl font-black italic uppercase tracking-tighter">
-            Fut<span style={{ color: "#22c55e" }}>Stats</span>
-          </h1>
-        </div>
-      </nav>
+    <div className="min-h-screen text-[#f4f8f5] flex flex-col">
+      <header className="h-14 px-4 sm:px-6 bg-[#041d0f]/80 backdrop-blur-md border-b border-white/[0.11] flex items-center">
+        <Link href="/login" className="font-display text-2xl font-bold tracking-tight text-white">
+          Fut<span className="text-emerald-400">Stats</span>
+        </Link>
+      </header>
 
-      {/* Main content */}
       <main className="flex-1 flex items-center justify-center p-4">
-        <div
-          className="w-full max-w-md p-8 rounded-3xl"
-          style={{
-            background: "rgba(10, 25, 10, 0.9)",
-            backdropFilter: "blur(12px)",
-            border: "1px solid rgba(255,255,255,0.1)",
-          }}
-        >
-          <h2 className="text-2xl font-black italic uppercase text-center mb-2">
-            Recuperar Contraseña
-          </h2>
-          <p className="text-[10px] text-gray-400 text-center mb-6 uppercase tracking-widest">
-            Te enviaremos un enlace para restablecer tu contraseña
-          </p>
+        <div className="w-full max-w-md surface-card rounded-2xl p-6 sm:p-8 space-y-6">
+          <div className="text-center space-y-1">
+            <h1 className="font-display text-3xl sm:text-4xl font-bold tracking-tight text-white">
+              Recuperar contraseña
+            </h1>
+            <p className="text-sm text-[#8fa196]">
+              Ingresá tu email y te enviaremos un enlace para restablecerla.
+            </p>
+          </div>
 
           {!emailSent ? (
             <form onSubmit={onSubmit} className="space-y-4">
               <div>
-                <label className="block text-[10px] font-black uppercase text-gray-400 mb-2">
+                <label htmlFor="forgot-email" className="block text-xs font-semibold text-[#8fa196] mb-1.5">
                   Email
                 </label>
                 <input
+                  id="forgot-email"
                   type="email"
+                  autoComplete="email"
                   placeholder="tu@email.com"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  className="w-full bg-white/5 border border-white/10 rounded-xl p-3 text-base outline-none focus:border-green-500 transition-colors"
                   required
                   disabled={loading}
-                  style={{ fontSize: '16px' }}
+                  className="w-full h-11 bg-[#111a15] border border-white/[0.08] rounded-xl px-3.5 text-sm text-white outline-none focus:border-emerald-500 transition-colors disabled:opacity-50"
+                  style={{ fontSize: "16px" }}
                 />
               </div>
 
-              {msg && (
+              {error && (
                 <div
-                  className="p-3 rounded-xl text-xs text-center"
-                  style={{
-                    background: msg.includes("Error")
-                      ? "rgba(239, 68, 68, 0.1)"
-                      : "rgba(34, 197, 94, 0.1)",
-                    border: `1px solid ${
-                      msg.includes("Error") ? "rgba(239, 68, 68, 0.3)" : "rgba(34, 197, 94, 0.3)"
-                    }`,
-                    color: msg.includes("Error") ? "#fca5a5" : "#86efac",
-                  }}
+                  role="alert"
+                  className="rounded-xl px-3.5 py-2.5 bg-red-500/10 border border-red-500/30 text-xs text-red-300"
                 >
-                  {msg}
+                  {error}
                 </div>
               )}
 
               <button
                 type="submit"
                 disabled={loading}
-                className="w-full text-black font-black py-4 rounded-xl uppercase text-xs tracking-widest transition-all disabled:opacity-50 disabled:cursor-not-allowed"
-                style={{ background: "#22c55e" }}
+                className="w-full h-12 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-black font-semibold text-sm transition-colors disabled:opacity-50 cursor-pointer"
               >
-                {loading ? "Enviando..." : "Enviar Email de Recuperación"}
+                {loading ? "Enviando..." : "Enviar enlace de recuperación"}
               </button>
+
+              <div className="text-center pt-4 border-t border-white/[0.08]">
+                <Link
+                  href="/login"
+                  className="text-xs font-semibold text-emerald-400 hover:text-emerald-300 transition-colors"
+                >
+                  Volver a iniciar sesión
+                </Link>
+              </div>
             </form>
           ) : (
-            <div className="space-y-4">
+            <div className="space-y-5">
               <div
-                className="p-4 rounded-xl text-xs"
-                style={{
-                  background: "rgba(34, 197, 94, 0.1)",
-                  border: "1px solid rgba(34, 197, 94, 0.3)",
-                  color: "#86efac",
-                }}
+                role="status"
+                className="rounded-xl p-4 bg-emerald-500/10 border border-emerald-500/30 text-sm text-emerald-200 space-y-2"
               >
-                <p className="mb-2 font-bold">✅ Email enviado correctamente</p>
-                <p className="mb-3">
-                  Hemos enviado un enlace de recuperación a <strong>{email}</strong>
+                <p className="font-semibold text-white">Revisá tu correo</p>
+                <p className="text-xs text-[#c7d3cc] leading-relaxed">
+                  Si existe una cuenta registrada con <strong className="text-white">{email}</strong>,
+                  te enviamos un enlace para restablecer tu contraseña.
                 </p>
-                <div
-                  className="p-3 rounded-lg text-xs"
-                  style={{
-                    background: "rgba(251, 191, 36, 0.1)",
-                    border: "1px solid rgba(251, 191, 36, 0.3)",
-                    color: "#fde047",
-                  }}
-                >
-                  <p className="font-bold mb-1">⚠️ Importante:</p>
-                  <p>
-                    Revisa tu bandeja de entrada y también la carpeta de <strong>SPAM</strong> o
-                    correo no deseado. El email puede tardar unos minutos en llegar.
-                  </p>
-                </div>
+                <p className="text-xs text-[#8fa196] leading-relaxed">
+                  Si no lo ves en unos minutos, revisá también la carpeta de spam o correo no deseado.
+                </p>
               </div>
 
-              <button
-                onClick={() => router.push("/login")}
-                className="block w-full text-center text-black font-black py-4 rounded-xl uppercase text-xs tracking-widest transition-all"
-                style={{ background: "#22c55e" }}
+              <Link
+                href="/login"
+                className="w-full h-12 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-black font-semibold text-sm flex items-center justify-center transition-colors"
               >
-                Volver al Login
-              </button>
-            </div>
-          )}
-
-          {!emailSent && (
-            <div className="text-center pt-4 border-t border-white/10">
-              <button
-                onClick={() => router.push("/login")}
-                className="text-[10px] font-black uppercase text-green-400 hover:text-green-300 transition-colors"
-              >
-                ← Volver al Login
-              </button>
+                Volver a iniciar sesión
+              </Link>
             </div>
           )}
         </div>

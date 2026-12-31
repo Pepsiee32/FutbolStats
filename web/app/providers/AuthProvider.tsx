@@ -29,7 +29,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   async function login(email: string, password: string) {
     await auth.login(email, password);
-    // El estado se actualizará automáticamente vía onAuthStateChange
   }
 
   async function logout() {
@@ -38,21 +37,33 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }
 
   useEffect(() => {
-    // Obtener sesión inicial
-    supabase.auth.getSession().then(({ data: { session } }) => {
-      if (session?.user) {
-        setMe({
-          id: session.user.id,
-          email: session.user.email || "",
-        });
-      }
-      setLoading(false);
-    });
+    let active = true;
 
-    // Escuchar cambios en el estado de autenticación
+    // Verificar usuario autenticado contra el servidor (no solo caché local)
+    supabase.auth
+      .getUser()
+      .then(({ data: { user }, error }) => {
+        if (!active) return;
+        if (!error && user) {
+          setMe({
+            id: user.id,
+            email: user.email || "",
+          });
+        } else {
+          setMe(null);
+        }
+        setLoading(false);
+      })
+      .catch(() => {
+        if (!active) return;
+        setMe(null);
+        setLoading(false);
+      });
+
     const {
       data: { subscription },
-    } = supabase.auth.onAuthStateChange(async (event, session) => {
+    } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (!active) return;
       if (session?.user) {
         setMe({
           id: session.user.id,
@@ -65,6 +76,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     });
 
     return () => {
+      active = false;
       subscription.unsubscribe();
     };
   }, []);

@@ -1,0 +1,621 @@
+"use client";
+
+import { useMemo, useState } from "react";
+import {
+  positionLabel,
+  type Match,
+  type MatchType,
+  type PlayerPosition,
+} from "@/services/matches";
+import { auth } from "@/services/auth";
+import {
+  DEFAULT_PROFILE_PREFS,
+  loadLocalProfilePrefs,
+  saveLocalProfilePrefs,
+  type PreferredFoot,
+  type UserProfilePrefs,
+} from "@/services/profile";
+import { validatePasswordStrength } from "@/utils/stats";
+import ConfirmDialog from "./ConfirmDialog";
+import {
+  IconCheck,
+  IconEye,
+  IconEyeOff,
+  IconLock,
+  IconLogOut,
+  IconMessage,
+  IconTrash,
+} from "./Icons";
+
+export { DEFAULT_PROFILE_PREFS };
+export type { PreferredFoot, UserProfilePrefs };
+export const loadProfilePrefs = loadLocalProfilePrefs;
+export const saveProfilePrefs = saveLocalProfilePrefs;
+
+function footLabel(foot: PreferredFoot) {
+  if (foot === "right") return "Derecho";
+  if (foot === "left") return "Zurdo";
+  if (foot === "both") return "Ambidiestro";
+  return "";
+}
+
+function matchTypeText(t: MatchType) {
+  if (t === "tournament") return "Torneo";
+  if (t === "cup") return "Copa";
+  return "Amistoso";
+}
+
+function errorMessage(err: unknown, fallback: string) {
+  if (err instanceof Error && err.message) return err.message;
+  return fallback;
+}
+
+type ProfileViewProps = {
+  email: string;
+  prefs: UserProfilePrefs;
+  items: Match[];
+  knownRivals: string[];
+  unlockedAchievements: number;
+  totalAchievements: number;
+  onSavePrefs: (next: UserProfilePrefs) => Promise<{ prefs: UserProfilePrefs; cloudSynced: boolean }>;
+  onOpenFeedback: () => void;
+  onLogout: () => Promise<void>;
+  onAccountDeleted: () => void;
+  onToast: (type: "success" | "error" | "info", msg: string) => void;
+};
+
+const POSITIONS: Array<{ value: PlayerPosition; label: string }> = [
+  { value: "gk", label: "Arquero" },
+  { value: "def", label: "Defensor" },
+  { value: "mid", label: "Medio" },
+  { value: "fwd", label: "Delantero" },
+];
+
+const FEET: Array<{ value: PreferredFoot; label: string }> = [
+  { value: "right", label: "Derecho" },
+  { value: "left", label: "Zurdo" },
+  { value: "both", label: "Ambidiestro" },
+];
+
+export default function ProfileView({
+  email,
+  prefs,
+  items,
+  knownRivals,
+  unlockedAchievements,
+  totalAchievements,
+  onSavePrefs,
+  onOpenFeedback,
+  onLogout,
+  onAccountDeleted,
+  onToast,
+}: ProfileViewProps) {
+  const [draft, setDraft] = useState<UserProfilePrefs>(prefs);
+  const [saving, setSaving] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
+
+  // Change password state
+  const [pwOpen, setPwOpen] = useState(false);
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [showNewPw, setShowNewPw] = useState(false);
+  const [showConfirmPw, setShowConfirmPw] = useState(false);
+  const [pwError, setPwError] = useState<string | null>(null);
+  const [savingPw, setSavingPw] = useState(false);
+
+  // Delete account modal state
+  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
+  const [deletingAccount, setDeletingAccount] = useState(false);
+
+  const career = useMemo(() => {
+    const played = items.length;
+    const wins = items.filter((m) => m.result === 1).length;
+    const goals = items.reduce((acc, m) => acc + (m.goals ?? 0), 0);
+    const assists = items.reduce((acc, m) => acc + (m.assists ?? 0), 0);
+    const mvps = items.filter((m) => m.isMvp).length;
+
+    return {
+      played,
+      winRate: played > 0 ? (wins / played) * 100 : 0,
+      goals,
+      assists,
+      mvps,
+    };
+  }, [items]);
+
+  async function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    if (saving) return;
+    setFormError(null);
+
+    const cleanedName = draft.displayName.trim().replace(/\s+/g, " ");
+    if (cleanedName.length > 0 && (cleanedName.length < 3 || cleanedName.length > 20)) {
+      setFormError("El nombre o apodo debe tener entre 3 y 20 caracteres");
+      return;
+    }
+
+    const cleanedJersey = draft.jerseyNumber.replace(/\D/g, "").slice(0, 2);
+    const next: UserProfilePrefs = {
+      ...draft,
+      displayName: cleanedName,
+      jerseyNumber: cleanedJersey,
+    };
+
+    setSaving(true);
+    try {
+      const result = await onSavePrefs(next);
+      setDraft(result.prefs);
+      onToast("success", "Perfil y valores predefinidos guardados");
+    } catch (err: unknown) {
+      const msg = errorMessage(err, "No se pudo guardar el perfil");
+      setFormError(msg);
+      onToast("error", msg);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handlePasswordSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    if (savingPw) return;
+    setPwError(null);
+
+    if (newPassword !== confirmPassword) {
+      setPwError("Las contraseñas no coinciden");
+      return;
+    }
+
+    const strengthErr = validatePasswordStrength(newPassword);
+    if (strengthErr) {
+      setPwError(strengthErr);
+      return;
+    }
+
+    try {
+      setSavingPw(true);
+      await auth.updatePassword(newPassword);
+      setNewPassword("");
+      setConfirmPassword("");
+      setPwOpen(false);
+      onToast("success", "Contraseña actualizada");
+    } catch (err: unknown) {
+      setPwError(errorMessage(err, "No se pudo actualizar la contraseña"));
+    } finally {
+      setSavingPw(false);
+    }
+  }
+
+  async function handleConfirmDeleteAccount() {
+    try {
+      setDeletingAccount(true);
+      await auth.deleteAccount();
+      setDeleteDialogOpen(false);
+      onAccountDeleted();
+    } catch (err: unknown) {
+      onToast("error", errorMessage(err, "No se pudo eliminar la cuenta"));
+    } finally {
+      setDeletingAccount(false);
+    }
+  }
+
+  const displayTitle = draft.displayName.trim() || email.split("@")[0] || "Jugador";
+
+  return (
+    <div className="space-y-6">
+      <div>
+        <h2 className="font-display text-3xl sm:text-4xl font-bold tracking-tight text-white">
+          Mi Perfil
+        </h2>
+        <p className="text-sm text-[#a3b8ab] mt-1">
+          Configurá tu ficha de jugador y los valores predefinidos al registrar cada partido.
+        </p>
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        {/* Player Card Summary */}
+        <div className="lg:col-span-5 lg:col-start-1 lg:row-start-1 surface-card rounded-2xl p-5 sm:p-6 space-y-5">
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0">
+              <p className="text-xs font-medium text-emerald-400">Ficha de jugador</p>
+              <h3 className="font-display text-3xl font-bold text-white truncate mt-0.5">
+                {displayTitle}
+              </h3>
+              <p className="text-xs text-[#8fa196] truncate mt-0.5">{email}</p>
+            </div>
+            {draft.jerseyNumber && (
+              <div className="w-12 h-12 rounded-xl bg-emerald-500/15 border border-emerald-500/40 flex items-center justify-center shrink-0">
+                <span className="font-mono-num text-xl font-bold text-emerald-400">
+                  #{draft.jerseyNumber}
+                </span>
+              </div>
+            )}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-[#c7d3cc] pt-3 border-t border-white/[0.08]">
+            <span>
+              {draft.defaultPosition ? positionLabel(draft.defaultPosition) : "Sin posición fija"}
+            </span>
+            {draft.preferredFoot && (
+              <>
+                <span className="text-[#5e7066]" aria-hidden="true">
+                  ·
+                </span>
+                <span>Pie {footLabel(draft.preferredFoot).toLowerCase()}</span>
+              </>
+            )}
+            <span className="text-[#5e7066]" aria-hidden="true">
+              ·
+            </span>
+            <span>
+              Predefinido: F{draft.defaultFormat} ({matchTypeText(draft.defaultMatchType)})
+            </span>
+          </div>
+
+          {/* Career mini stats */}
+          <div className="grid grid-cols-2 gap-3 pt-4 border-t border-white/[0.08]">
+            <div>
+              <p className="text-xs text-[#7c8f84]">Partidos / Efectividad</p>
+              <p className="font-mono-num text-xl font-bold text-white mt-0.5">
+                {career.played}{" "}
+                <span className="text-sm text-emerald-400">({career.winRate.toFixed(0)}%)</span>
+              </p>
+            </div>
+            <div>
+              <p className="text-xs text-[#7c8f84]">Goles / Asistencias</p>
+              <p className="font-mono-num text-xl font-bold text-white mt-0.5">
+                {career.goals}G · {career.assists}A
+              </p>
+            </div>
+            <div>
+              <p className="text-xs text-[#7c8f84]">Premios MVP</p>
+              <p className="font-mono-num text-xl font-bold text-amber-300 mt-0.5">
+                {career.mvps}
+              </p>
+            </div>
+            <div>
+              <p className="text-xs text-[#7c8f84]">Logros</p>
+              <p className="font-mono-num text-xl font-bold text-white mt-0.5">
+                {unlockedAchievements}/{totalAchievements}
+              </p>
+            </div>
+          </div>
+        </div>
+
+        {/* Settings & Defaults Form (right after player card on mobile, right column on desktop) */}
+        <form
+          onSubmit={handleSubmit}
+          className="lg:col-span-7 lg:col-start-6 lg:row-start-1 lg:row-span-2 surface-card rounded-2xl p-4 sm:p-7 space-y-6 min-w-0"
+        >
+          {/* Datos del jugador */}
+          <div className="space-y-4">
+            <div>
+              <h3 className="text-sm font-semibold text-white">Datos personales</h3>
+              <p className="text-xs text-[#7c8f84] mt-0.5">
+                Tu apodo es público y se muestra a tus amigos en la tabla de comparación.
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div className="sm:col-span-2 min-w-0">
+                <label className="block text-xs font-semibold text-[#8fa196] mb-1.5">
+                  Nombre o apodo
+                </label>
+                <input
+                  type="text"
+                  maxLength={20}
+                  placeholder="Ej: Facu"
+                  value={draft.displayName}
+                  onChange={(e) => {
+                    setFormError(null);
+                    setDraft((p) => ({ ...p, displayName: e.target.value }));
+                  }}
+                  className="w-full min-w-0 h-11 bg-[#111a15] border border-white/[0.08] rounded-xl px-3.5 text-sm text-white outline-none focus:border-emerald-500"
+                  style={{ fontSize: "16px" }}
+                />
+              </div>
+
+              <div className="min-w-0">
+                <label className="block text-xs font-semibold text-[#8fa196] mb-1.5">
+                  Dorsal (1–99)
+                </label>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  maxLength={2}
+                  placeholder="10"
+                  value={draft.jerseyNumber}
+                  onChange={(e) =>
+                    setDraft((p) => ({
+                      ...p,
+                      jerseyNumber: e.target.value.replace(/\D/g, "").slice(0, 2),
+                    }))
+                  }
+                  className="w-full min-w-0 h-11 bg-[#111a15] border border-white/[0.08] rounded-xl px-3.5 text-sm font-mono-num text-white outline-none focus:border-emerald-500"
+                  style={{ fontSize: "16px" }}
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-[#8fa196] mb-2">Pie hábil</label>
+              <div className="grid grid-cols-3 gap-2">
+                {FEET.map((f) => {
+                  const active = draft.preferredFoot === f.value;
+                  return (
+                    <button
+                      key={f.value}
+                      type="button"
+                      onClick={() =>
+                        setDraft((p) => ({ ...p, preferredFoot: active ? "" : f.value }))
+                      }
+                      className={`min-h-[44px] px-2 rounded-xl text-xs font-semibold border transition-colors ${
+                        active
+                          ? "bg-emerald-500/15 border-emerald-500/60 text-emerald-300"
+                          : "bg-[#111a15] border-white/[0.08] text-[#c7d3cc] hover:border-white/20"
+                      }`}
+                    >
+                      {f.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+
+          {/* Predefinidos para nuevos partidos */}
+          <div className="pt-5 border-t border-white/[0.08] space-y-4">
+            <div>
+              <h3 className="text-sm font-semibold text-white">
+                Valores predefinidos al registrar partido
+              </h3>
+              <p className="text-xs text-[#7c8f84] mt-0.5">
+                Se cargarán automáticamente cada vez que agregues un partido nuevo.
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-xs font-semibold text-[#8fa196] mb-2">
+                  Formato habitual
+                </label>
+                <div className="grid grid-cols-4 gap-1.5">
+                  {[5, 7, 8, 11].map((f) => (
+                    <button
+                      key={f}
+                      type="button"
+                      onClick={() => setDraft((p) => ({ ...p, defaultFormat: f }))}
+                      className={`min-h-[44px] rounded-xl text-xs font-semibold border transition-colors ${
+                        draft.defaultFormat === f
+                          ? "bg-emerald-500 text-black border-emerald-500"
+                          : "bg-[#111a15] text-[#c7d3cc] border-white/[0.08] hover:border-white/20"
+                      }`}
+                    >
+                      F{f}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-[#8fa196] mb-2">
+                  Competencia habitual
+                </label>
+                <div className="grid grid-cols-3 gap-1.5">
+                  {(
+                    [
+                      { value: "friendly", label: "Amistoso" },
+                      { value: "tournament", label: "Torneo" },
+                      { value: "cup", label: "Copa" },
+                    ] as const
+                  ).map((t) => (
+                    <button
+                      key={t.value}
+                      type="button"
+                      onClick={() => setDraft((p) => ({ ...p, defaultMatchType: t.value }))}
+                      className={`min-h-[44px] px-1.5 rounded-xl text-xs font-semibold border transition-colors whitespace-nowrap ${
+                        draft.defaultMatchType === t.value
+                          ? "bg-emerald-500 text-black border-emerald-500"
+                          : "bg-[#111a15] text-[#c7d3cc] border-white/[0.08] hover:border-white/20"
+                      }`}
+                    >
+                      {t.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-[#8fa196] mb-2">
+                Posición habitual
+              </label>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                {POSITIONS.map((p) => {
+                  const active = draft.defaultPosition === p.value;
+                  return (
+                    <button
+                      key={p.value}
+                      type="button"
+                      onClick={() => setDraft((prev) => ({ ...prev, defaultPosition: p.value }))}
+                      className={`min-h-[44px] px-2 rounded-xl text-xs font-semibold border transition-colors whitespace-nowrap ${
+                        active
+                          ? "bg-emerald-500 text-black border-emerald-500"
+                          : "bg-[#111a15] border-white/[0.08] text-[#c7d3cc] hover:border-white/20"
+                      }`}
+                    >
+                      {p.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {knownRivals.length > 0 && (
+              <div className="min-w-0">
+                <label className="block text-xs font-semibold text-[#8fa196] mb-1.5">
+                  Rival predefinido <span className="font-normal text-[#5e7066]">(opcional)</span>
+                </label>
+                <select
+                  value={draft.defaultOpponent}
+                  onChange={(e) => setDraft((p) => ({ ...p, defaultOpponent: e.target.value }))}
+                  className="w-full h-11 px-3 rounded-xl text-xs font-semibold border border-white/[0.08] outline-none focus:border-emerald-500"
+                >
+                  <option value="">Ninguno</option>
+                  {knownRivals.map((r) => (
+                    <option key={r} value={r}>
+                      {r}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+          </div>
+
+          {formError && (
+            <div
+              role="alert"
+              className="rounded-xl px-3.5 py-2.5 bg-red-500/10 border border-red-500/30 text-xs text-red-300"
+            >
+              {formError}
+            </div>
+          )}
+
+          <button
+            type="submit"
+            disabled={saving}
+            className="w-full h-12 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-black font-semibold text-sm inline-flex items-center justify-center gap-2 transition-colors disabled:opacity-50 cursor-pointer"
+          >
+            <IconCheck size={16} />
+            <span>{saving ? "Guardando..." : "Guardar preferencias"}</span>
+          </button>
+        </form>
+
+        {/* Account actions (bottom on mobile, below player card on desktop) */}
+        <div className="lg:col-span-5 lg:col-start-1 lg:row-start-2 surface-card rounded-2xl p-4 sm:p-5 space-y-2.5">
+          <p className="text-xs font-semibold text-[#8fa196] px-1">Cuenta y seguridad</p>
+
+          {/* Cambiar contraseña */}
+          <button
+            type="button"
+            aria-expanded={pwOpen}
+            onClick={() => {
+              setPwOpen((v) => !v);
+              setPwError(null);
+            }}
+            className="w-full h-11 px-3.5 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] text-xs font-semibold text-[#d5e0d9] flex items-center justify-between gap-2.5 transition-colors"
+          >
+            <span className="flex items-center gap-2.5">
+              <IconLock size={15} className="text-emerald-400" />
+              <span>Cambiar contraseña</span>
+            </span>
+            <span className="text-[11px] text-[#7c8f84]">{pwOpen ? "Cerrar" : "Editar"}</span>
+          </button>
+
+          {pwOpen && (
+            <form
+              onSubmit={handlePasswordSubmit}
+              className="p-3.5 rounded-xl bg-[#0a140e] border border-white/[0.08] space-y-3"
+            >
+              <div className="relative">
+                <input
+                  type={showNewPw ? "text" : "password"}
+                  autoComplete="new-password"
+                  placeholder="Nueva contraseña (mín. 8 caracteres)"
+                  value={newPassword}
+                  onChange={(e) => setNewPassword(e.target.value)}
+                  required
+                  minLength={8}
+                  disabled={savingPw}
+                  className="w-full h-10 bg-[#111a15] border border-white/[0.08] rounded-lg px-3 pr-10 text-sm text-white outline-none focus:border-emerald-500"
+                  style={{ fontSize: "16px" }}
+                />
+                <button
+                  type="button"
+                  aria-label={showNewPw ? "Ocultar contraseña" : "Mostrar contraseña"}
+                  onClick={() => setShowNewPw((v) => !v)}
+                  className="absolute right-1 top-1/2 -translate-y-1/2 w-8 h-8 rounded-md text-[#8fa196] hover:text-white flex items-center justify-center"
+                >
+                  {showNewPw ? <IconEyeOff size={15} /> : <IconEye size={15} />}
+                </button>
+              </div>
+
+              <div className="relative">
+                <input
+                  type={showConfirmPw ? "text" : "password"}
+                  autoComplete="new-password"
+                  placeholder="Confirmar nueva contraseña"
+                  value={confirmPassword}
+                  onChange={(e) => setConfirmPassword(e.target.value)}
+                  required
+                  minLength={8}
+                  disabled={savingPw}
+                  className="w-full h-10 bg-[#111a15] border border-white/[0.08] rounded-lg px-3 pr-10 text-sm text-white outline-none focus:border-emerald-500"
+                  style={{ fontSize: "16px" }}
+                />
+                <button
+                  type="button"
+                  aria-label={showConfirmPw ? "Ocultar contraseña" : "Mostrar contraseña"}
+                  onClick={() => setShowConfirmPw((v) => !v)}
+                  className="absolute right-1 top-1/2 -translate-y-1/2 w-8 h-8 rounded-md text-[#8fa196] hover:text-white flex items-center justify-center"
+                >
+                  {showConfirmPw ? <IconEyeOff size={15} /> : <IconEye size={15} />}
+                </button>
+              </div>
+
+              {pwError && <p className="text-xs text-red-300">{pwError}</p>}
+
+              <button
+                type="submit"
+                disabled={savingPw}
+                className="w-full h-10 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-black text-xs font-semibold transition-colors disabled:opacity-50"
+              >
+                {savingPw ? "Actualizando..." : "Guardar contraseña"}
+              </button>
+            </form>
+          )}
+
+          <button
+            type="button"
+            onClick={onOpenFeedback}
+            className="w-full h-11 px-3.5 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] text-xs font-semibold text-[#d5e0d9] flex items-center gap-2.5 transition-colors"
+          >
+            <IconMessage size={15} className="text-emerald-400" />
+            <span>Enviar sugerencia sobre FutStats</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => void onLogout()}
+            className="w-full h-11 px-3.5 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] text-xs font-semibold text-[#d5e0d9] flex items-center gap-2.5 transition-colors"
+          >
+            <IconLogOut size={15} className="text-[#8fa196]" />
+            <span>Cerrar sesión</span>
+          </button>
+
+          <div className="pt-2 border-t border-white/[0.08]">
+            <button
+              type="button"
+              onClick={() => setDeleteDialogOpen(true)}
+              className="w-full h-11 px-3.5 rounded-xl bg-red-500/[0.07] hover:bg-red-500/15 text-xs font-semibold text-red-300 flex items-center gap-2.5 transition-colors"
+            >
+              <IconTrash size={15} />
+              <span>Eliminar mi cuenta</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <ConfirmDialog
+        open={deleteDialogOpen}
+        title="Eliminar cuenta permanentemente"
+        description="Se borrarán tu perfil, todos tus partidos registrados, tus amistades y tus estadísticas. Esta acción no se puede deshacer."
+        confirmLabel="Eliminar cuenta"
+        variant="danger"
+        requireText="ELIMINAR"
+        busy={deletingAccount}
+        onConfirm={handleConfirmDeleteAccount}
+        onCancel={() => setDeleteDialogOpen(false)}
+      />
+    </div>
+  );
+}

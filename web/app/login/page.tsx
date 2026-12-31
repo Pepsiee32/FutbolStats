@@ -5,6 +5,12 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { useAuth } from "../providers/AuthProvider";
 import { inviteNextPath } from "@/services/friends";
+import { IconEye, IconEyeOff } from "../components/Icons";
+
+function errorMessage(err: unknown, fallback: string) {
+  if (err instanceof Error && err.message) return err.message;
+  return fallback;
+}
 
 export default function LoginPage() {
   const { login, me, loading } = useAuth();
@@ -12,31 +18,19 @@ export default function LoginPage() {
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [msg, setMsg] = useState("");
+  const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
-  const [nextPath, setNextPath] = useState("/");
+  const [nextPath] = useState(() => inviteNextPath());
 
-  // Detectar si hay tokens de recuperación de contraseña en la URL y redirigir
+  // Redirigir si llega con un enlace de recuperación de contraseña en el hash
   useEffect(() => {
-    if (typeof window === 'undefined') return;
-
+    if (typeof window === "undefined") return;
     const hashParams = new URLSearchParams(window.location.hash.substring(1));
-    const queryParams = new URLSearchParams(window.location.search);
-    const type = hashParams.get("type") || queryParams.get("type");
-    
-    if (type === "recovery") {
-      // Si hay tokens de recuperación, redirigir a reset-password
-      const hash = window.location.hash;
-      const search = window.location.search;
-      const redirectUrl = `/reset-password${hash || search}`;
-      router.replace(redirectUrl);
+    if (hashParams.get("type") === "recovery") {
+      router.replace(`/reset-password${window.location.hash}`);
     }
   }, [router]);
-
-  useEffect(() => {
-    setNextPath(inviteNextPath());
-  }, []);
 
   // Redirigir si ya está autenticado
   useEffect(() => {
@@ -47,156 +41,129 @@ export default function LoginPage() {
 
   async function onLogin(e: FormEvent) {
     e.preventDefault();
-    if (!email || !password) {
-      setMsg("Por favor completa todos los campos");
+    if (!email.trim() || !password) {
+      setError("Por favor completá todos los campos");
       return;
     }
 
     try {
       setIsSubmitting(true);
-      setMsg("Iniciando sesión...");
+      setError(null);
       await login(email, password);
-      setMsg("Verificando sesión...");
-      // Pequeño delay para asegurar que la cookie esté disponible
-      await new Promise(resolve => setTimeout(resolve, 500));
-      setMsg("OK ✅");
-      // Usar replace en vez de push para evitar que el usuario pueda volver atrás
       router.replace(inviteNextPath());
-    } catch (e: any) {
-      const errorMessage = e.message ?? String(e) ?? "Error desconocido";
-      setMsg(`Error ❌ ${errorMessage}`);
+    } catch (err: unknown) {
+      setError(errorMessage(err, "No se pudo iniciar sesión"));
     } finally {
       setIsSubmitting(false);
     }
   }
 
   return (
-    <div
-      className="min-h-screen text-white font-sans flex flex-col"
-      style={{
-        backgroundColor: "#052e16",
-        backgroundImage: `
-          linear-gradient(to bottom, transparent 49.8%, rgba(255,255,255,0.15) 49.8%, rgba(255,255,255,0.15) 50.2%, transparent 50.2%),
-          radial-gradient(circle at center 50%, transparent 14.8%, rgba(255,255,255,0.15) 15%, rgba(255,255,255,0.15) 15.5%, transparent 15.7%),
-          repeating-linear-gradient(90deg, #052e16 0px, #052e16 100px, #063e1e 100px, #063e1e 200px)
-        `,
-        backgroundAttachment: "fixed",
-      }}
-    >
-      {/* Top nav */}
-      <nav className="bg-black/60 border-b border-white/10 p-4 backdrop-blur-md">
-        <div className="container mx-auto flex justify-between items-center">
-          <h1 className="text-xl font-black italic uppercase tracking-tighter">
-            Fut<span style={{ color: "#22c55e" }}>Stats</span>
-          </h1>
-        </div>
-      </nav>
+    <div className="min-h-screen text-[#f4f8f5] flex flex-col">
+      <header className="h-14 px-4 sm:px-6 bg-[#041d0f]/80 backdrop-blur-md border-b border-white/[0.11] flex items-center">
+        <Link href="/login" className="font-display text-2xl font-bold tracking-tight text-white">
+          Fut<span className="text-emerald-400">Stats</span>
+        </Link>
+      </header>
 
-      {/* Main content */}
       <main className="flex-1 flex items-center justify-center p-4">
-        <div
-          className="w-full max-w-md p-8 rounded-3xl"
-          style={{
-            background: "rgba(10, 25, 10, 0.9)",
-            backdropFilter: "blur(12px)",
-            border: "1px solid rgba(255,255,255,0.1)",
-          }}
-        >
-          <h2 className="text-2xl font-black italic uppercase text-center mb-2">
-            Iniciar Sesión
-          </h2>
-          <p className="text-[10px] text-gray-400 text-center mb-6 uppercase tracking-widest">
-            Accede a tu cuenta
-          </p>
+        <div className="w-full max-w-md surface-card rounded-2xl p-6 sm:p-8 space-y-6">
+          <div className="text-center space-y-1">
+            <h1 className="font-display text-3xl sm:text-4xl font-bold tracking-tight text-white">
+              Iniciar sesión
+            </h1>
+            <p className="text-sm text-[#8fa196]">
+              Accedé a tus partidos, estadísticas y logros.
+            </p>
+          </div>
 
           <form onSubmit={onLogin} className="space-y-4">
             <div>
-              <label className="block text-[10px] font-black uppercase text-gray-400 mb-2">
+              <label htmlFor="login-email" className="block text-xs font-semibold text-[#8fa196] mb-1.5">
                 Email
               </label>
               <input
+                id="login-email"
                 type="email"
+                autoComplete="email"
                 placeholder="tu@email.com"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                className="w-full bg-white/5 border border-white/10 rounded-xl p-3 text-base outline-none focus:border-green-500 transition-colors"
                 required
                 disabled={isSubmitting || loading}
-                style={{ fontSize: '16px' }}
+                className="w-full h-11 bg-[#111a15] border border-white/[0.08] rounded-xl px-3.5 text-sm text-white outline-none focus:border-emerald-500 transition-colors disabled:opacity-50"
+                style={{ fontSize: "16px" }}
               />
             </div>
 
             <div>
-              <label className="block text-[10px] font-black uppercase text-gray-400 mb-2">
-                Contraseña
-              </label>
+              <div className="flex items-center justify-between mb-1.5">
+                <label htmlFor="login-password" className="block text-xs font-semibold text-[#8fa196]">
+                  Contraseña
+                </label>
+                <Link
+                  href="/forgot-password"
+                  className="text-xs font-medium text-emerald-400 hover:text-emerald-300 transition-colors"
+                >
+                  ¿Olvidaste tu contraseña?
+                </Link>
+              </div>
               <div className="relative">
                 <input
+                  id="login-password"
                   type={showPassword ? "text" : "password"}
+                  autoComplete="current-password"
                   placeholder="••••••••"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  className="w-full bg-white/5 border border-white/10 rounded-xl p-3 pr-10 text-base outline-none focus:border-green-500 transition-colors"
                   required
                   disabled={isSubmitting || loading}
-                  style={{ fontSize: '16px' }}
+                  className="w-full h-11 bg-[#111a15] border border-white/[0.08] rounded-xl px-3.5 pr-11 text-sm text-white outline-none focus:border-emerald-500 transition-colors disabled:opacity-50"
+                  style={{ fontSize: "16px" }}
                 />
                 <button
                   type="button"
-                  onClick={() => setShowPassword(!showPassword)}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-white transition-colors"
+                  aria-label={showPassword ? "Ocultar contraseña" : "Mostrar contraseña"}
+                  onClick={() => setShowPassword((v) => !v)}
                   disabled={isSubmitting || loading}
-                  style={{ cursor: isSubmitting || loading ? 'not-allowed' : 'pointer' }}
+                  className="absolute right-1.5 top-1/2 -translate-y-1/2 w-9 h-9 rounded-lg text-[#8fa196] hover:text-white flex items-center justify-center transition-colors disabled:opacity-40"
                 >
-                  <i className={`fas ${showPassword ? 'fa-eye-slash' : 'fa-eye'}`} style={{ fontSize: 16 }}></i>
+                  {showPassword ? <IconEyeOff size={16} /> : <IconEye size={16} />}
                 </button>
               </div>
             </div>
 
-            {msg && (
+            {error && (
               <div
-                className="p-3 rounded-xl text-xs text-center"
-                style={{
-                  background: msg.includes("Error")
-                    ? "rgba(239, 68, 68, 0.1)"
-                    : "rgba(34, 197, 94, 0.1)",
-                  border: `1px solid ${
-                    msg.includes("Error") ? "rgba(239, 68, 68, 0.3)" : "rgba(34, 197, 94, 0.3)"
-                  }`,
-                  color: msg.includes("Error") ? "#fca5a5" : "#86efac",
-                }}
+                role="alert"
+                className="rounded-xl px-3.5 py-2.5 bg-red-500/10 border border-red-500/30 text-xs text-red-300"
               >
-                {msg}
+                {error}
               </div>
             )}
 
             <button
               type="submit"
               disabled={isSubmitting || loading}
-              className="w-full text-black font-black py-4 rounded-xl uppercase text-xs tracking-widest transition-all disabled:opacity-50 disabled:cursor-not-allowed"
-              style={{ background: "#22c55e" }}
+              className="w-full h-12 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-black font-semibold text-sm transition-colors disabled:opacity-50 cursor-pointer"
             >
-              {loading ? "Iniciando sesión..." : "Iniciar Sesión"}
+              {isSubmitting ? "Iniciando sesión..." : "Iniciar sesión"}
             </button>
-
-            <div className="text-center pt-4 border-t border-white/10 space-y-2">
-              <Link
-                href="/forgot-password"
-                className="block text-[10px] font-black uppercase text-green-400 hover:text-green-300 transition-colors"
-              >
-                ¿Olvidaste tu contraseña?
-              </Link>
-              <p className="text-[10px] text-gray-400">
-                ¿No tienes una cuenta?{" "}
-                <Link
-                  href={nextPath === "/" ? "/register" : `/register?next=${encodeURIComponent(nextPath)}`}
-                  className="font-black uppercase text-green-400 hover:text-green-300 transition-colors"
-                >
-                  Crear cuenta
-                </Link>
-              </p>
-            </div>
           </form>
+
+          <p className="text-center text-xs text-[#8fa196] pt-4 border-t border-white/[0.08]">
+            ¿Todavía no tenés cuenta?{" "}
+            <Link
+              href={
+                nextPath === "/"
+                  ? "/register"
+                  : `/register?next=${encodeURIComponent(nextPath)}`
+              }
+              className="font-semibold text-emerald-400 hover:text-emerald-300 transition-colors"
+            >
+              Crear cuenta
+            </Link>
+          </p>
         </div>
       </main>
     </div>

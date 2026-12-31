@@ -1,17 +1,28 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useAuth } from "../../providers/AuthProvider";
-import { friendsApi } from "@/services/friends";
+import { friendsApi, type FriendInvitePreview } from "@/services/friends";
+import { IconUsers } from "../../components/Icons";
+
+function errorMessage(err: unknown, fallback: string) {
+  if (err instanceof Error && err.message) return err.message;
+  return fallback;
+}
 
 export default function InvitePage() {
   const params = useParams<{ token: string }>();
   const token = typeof params.token === "string" ? params.token : "";
   const { me, loading } = useAuth();
   const router = useRouter();
-  const [message, setMessage] = useState("Aceptando invitación...");
-  const [ok, setOk] = useState(false);
+
+  const [preview, setPreview] = useState<FriendInvitePreview | null>(null);
+  const [checking, setChecking] = useState(true);
+  const [accepting, setAccepting] = useState(false);
+  const [acceptedName, setAcceptedName] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     if (loading || !token) return;
@@ -23,14 +34,16 @@ export default function InvitePage() {
     let cancelled = false;
     (async () => {
       try {
-        const name = await friendsApi.acceptLink(token);
+        setChecking(true);
+        setError(null);
+        const info = await friendsApi.previewLink(token);
         if (cancelled) return;
-        setOk(true);
-        setMessage(`Ya son amigos con ${name}.`);
-      } catch (e: any) {
+        setPreview(info);
+      } catch (err: unknown) {
         if (cancelled) return;
-        setOk(false);
-        setMessage(e?.message ?? "No se pudo aceptar el link");
+        setError(errorMessage(err, "El enlace de invitación no es válido o venció"));
+      } finally {
+        if (!cancelled) setChecking(false);
       }
     })();
 
@@ -39,30 +52,137 @@ export default function InvitePage() {
     };
   }, [loading, me, token, router]);
 
+  async function handleAccept() {
+    if (!token || accepting) return;
+    try {
+      setAccepting(true);
+      setError(null);
+      const name = await friendsApi.acceptLink(token);
+      setAcceptedName(name);
+    } catch (err: unknown) {
+      setError(errorMessage(err, "No se pudo aceptar la invitación"));
+    } finally {
+      setAccepting(false);
+    }
+  }
+
   return (
-    <main
-      className="min-h-screen text-white flex items-center justify-center p-6"
-      style={{ background: "#052e16" }}
-    >
-      <div
-        className="w-full max-w-md p-8 rounded-3xl text-center"
-        style={{
-          background: "rgba(10, 25, 10, 0.95)",
-          border: "1px solid rgba(255,255,255,0.1)",
-        }}
-      >
-        <p className="text-sm font-bold mb-6">{message}</p>
-        {ok && (
-          <button
-            type="button"
-            onClick={() => router.replace("/")}
-            className="px-5 py-3 rounded-xl text-[10px] font-black uppercase text-black"
-            style={{ background: "#22c55e" }}
-          >
-            Ir a FutStats
-          </button>
-        )}
-      </div>
-    </main>
+    <div className="min-h-screen text-[#f4f8f5] flex flex-col">
+      <header className="h-14 px-4 sm:px-6 bg-[#041d0f]/80 backdrop-blur-md border-b border-white/[0.11] flex items-center">
+        <Link href="/" className="font-display text-2xl font-bold tracking-tight text-white">
+          Fut<span className="text-emerald-400">Stats</span>
+        </Link>
+      </header>
+
+      <main className="flex-1 flex items-center justify-center p-4">
+        <div className="w-full max-w-md surface-card rounded-2xl p-6 sm:p-8 text-center space-y-5">
+          <div className="w-12 h-12 rounded-2xl bg-emerald-500/15 border border-emerald-500/35 text-emerald-400 flex items-center justify-center mx-auto">
+            <IconUsers size={22} />
+          </div>
+
+          {loading || checking ? (
+            <p className="text-sm text-[#8fa196]">Verificando invitación...</p>
+          ) : acceptedName ? (
+            <>
+              <div className="space-y-1">
+                <h1 className="font-display text-3xl font-bold text-white">Amistad confirmada</h1>
+                <p className="text-sm text-[#9eb0a5]">
+                  Ya sos amigo de <strong className="text-white">{acceptedName}</strong>. Ahora pueden
+                  comparar sus estadísticas en FutStats.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => router.replace("/?tab=amigos")}
+                className="w-full h-12 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-black font-semibold text-sm transition-colors cursor-pointer"
+              >
+                Ir a Amigos
+              </button>
+            </>
+          ) : error ? (
+            <>
+              <div className="space-y-1">
+                <h1 className="font-display text-3xl font-bold text-white">
+                  No pudimos abrir la invitación
+                </h1>
+                <p className="text-sm text-red-300">{error}</p>
+              </div>
+              <Link
+                href="/"
+                className="w-full h-11 rounded-xl bg-white/[0.06] hover:bg-white/[0.1] text-sm font-semibold text-white flex items-center justify-center transition-colors"
+              >
+                Volver a FutStats
+              </Link>
+            </>
+          ) : preview?.isSelf ? (
+            <>
+              <div className="space-y-1">
+                <h1 className="font-display text-3xl font-bold text-white">Es tu propio link</h1>
+                <p className="text-sm text-[#9eb0a5]">
+                  Compartí este enlace con tus compañeros de fútbol para sumarlos a tu lista de amigos.
+                </p>
+              </div>
+              <Link
+                href="/?tab=amigos"
+                className="w-full h-11 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-black font-semibold text-sm flex items-center justify-center transition-colors"
+              >
+                Volver a Amigos
+              </Link>
+            </>
+          ) : preview?.alreadyFriends ? (
+            <>
+              <div className="space-y-1">
+                <h1 className="font-display text-3xl font-bold text-white">Ya son amigos</h1>
+                <p className="text-sm text-[#9eb0a5]">
+                  Vos y <strong className="text-white">{preview.inviterName}</strong> ya están conectados.
+                </p>
+              </div>
+              <Link
+                href="/?tab=amigos"
+                className="w-full h-11 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-black font-semibold text-sm flex items-center justify-center transition-colors"
+              >
+                Comparar estadísticas
+              </Link>
+            </>
+          ) : (
+            <>
+              <div className="space-y-1.5">
+                <h1 className="font-display text-3xl font-bold text-white">
+                  Invitación de amistad
+                </h1>
+                <p className="text-sm text-[#9eb0a5] leading-relaxed">
+                  {preview?.previewAvailable ? (
+                    <>
+                      <strong className="text-white">{preview.inviterName}</strong> te invitó a
+                      conectarse en FutStats para comparar estadísticas globales (solo totales, nunca
+                      tus notas ni partidos individuales).
+                    </>
+                  ) : (
+                    "Recibiste una invitación para conectar tu cuenta en FutStats y comparar estadísticas totales."
+                  )}
+                </p>
+              </div>
+
+              <div className="flex flex-col sm:flex-row gap-2.5 pt-1">
+                <Link
+                  href="/"
+                  className="flex-1 h-11 rounded-xl bg-white/[0.06] hover:bg-white/[0.1] text-xs font-semibold text-[#c7d3cc] hover:text-white flex items-center justify-center transition-colors"
+                >
+                  Rechazar
+                </Link>
+                <button
+                  type="button"
+                  disabled={accepting}
+                  onClick={() => void handleAccept()}
+                  className="flex-1 h-11 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-black font-semibold text-xs transition-colors disabled:opacity-50 cursor-pointer"
+                >
+                  {accepting ? "Aceptando..." : "Aceptar amistad"}
+                </button>
+              </div>
+            </>
+          )}
+        </div>
+      </main>
+    </div>
   );
 }

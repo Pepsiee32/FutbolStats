@@ -14,6 +14,19 @@ export type PlayerHit = {
   display_name: string;
 };
 
+export type FriendInviteLink = {
+  token: string;
+  expiresAt: string | null;
+};
+
+export type FriendInvitePreview = {
+  inviterName: string;
+  expiresAt: string | null;
+  isSelf: boolean;
+  alreadyFriends: boolean;
+  previewAvailable: boolean;
+};
+
 export type CompareSide = {
   side: "me" | "friend";
   display_name: string | null;
@@ -37,10 +50,15 @@ export function inviteNextPath() {
   return next;
 }
 
+function isMissingFunction(error: { message?: string } | null) {
+  if (!error?.message) return false;
+  return /could not find the function/i.test(error.message) || /schema cache/i.test(error.message);
+}
+
 function raise(error: { message?: string } | null) {
   if (!error) return;
   const msg = error.message ?? "";
-  if (/could not find the function/i.test(msg) || /schema cache/i.test(msg)) {
+  if (isMissingFunction(error)) {
     throw new Error(SETUP_ERROR);
   }
   throw new Error(translateError(msg));
@@ -81,14 +99,90 @@ export const friendsApi = {
   },
 
   requestByEmail: async (email: string): Promise<void> => {
-    const { error } = await supabase.rpc("send_friend_request_by_email", { p_email: email });
+    const { error } = await supabase.rpc("send_friend_request_by_email", {
+      p_email: email.trim(),
+    });
+    if (error) {
+      // No revelar si el email existe o no cuando todavía corre la migración 007
+      if (/no hay una cuenta con ese email/i.test(error.message ?? "")) {
+        return;
+      }
+      raise(error);
+    }
+  },
+
+  getLink: async (): Promise<FriendInviteLink> => {
+    const { data, error } = await supabase.rpc("get_my_friend_link");
+    if (!error && Array.isArray(data) && data.length > 0) {
+      const row = data[0] as { token: string; expires_at?: string | null };
+      return { token: String(row.token ?? ""), expiresAt: row.expires_at ?? null };
+    }
+    if (isMissingFunction(error)) {
+      const { data: legacy, error: legacyErr } = await supabase.rpc("create_friend_link");
+      raise(legacyErr);
+      return { token: String(legacy ?? ""), expiresAt: null };
+    }
+    raise(error);
+    return { token: "", expiresAt: null };
+  },
+
+  regenerateLink: async (): Promise<FriendInviteLink> => {
+    const { data, error } = await supabase.rpc("regenerate_friend_link");
+    if (!error && Array.isArray(data) && data.length > 0) {
+      const row = data[0] as { token: string; expires_at?: string | null };
+      return { token: String(row.token ?? ""), expiresAt: row.expires_at ?? null };
+    }
+    if (isMissingFunction(error)) {
+      throw new Error(
+        "No se pudo regenerar el link en este momento. Intentá de nuevo más tarde.",
+      );
+    }
+    raise(error);
+    return { token: "", expiresAt: null };
+  },
+
+  revokeLink: async (): Promise<void> => {
+    const { error } = await supabase.rpc("revoke_friend_link");
+    if (isMissingFunction(error)) {
+      throw new Error("No se pudo desactivar el link en este momento. Intentá de nuevo más tarde.");
+    }
     raise(error);
   },
 
-  createLink: async (): Promise<string> => {
-    const { data, error } = await supabase.rpc("create_friend_link");
+  previewLink: async (token: string): Promise<FriendInvitePreview> => {
+    const { data, error } = await supabase.rpc("preview_friend_invite", { p_token: token });
+    if (!error && Array.isArray(data) && data.length > 0) {
+      const row = data[0] as {
+        inviter_name?: string | null;
+        expires_at?: string | null;
+        is_self?: boolean;
+        already_friends?: boolean;
+      };
+      return {
+        inviterName: row.inviter_name || "Un jugador de FutStats",
+        expiresAt: row.expires_at ?? null,
+        isSelf: Boolean(row.is_self),
+        alreadyFriends: Boolean(row.already_friends),
+        previewAvailable: true,
+      };
+    }
+    if (isMissingFunction(error)) {
+      return {
+        inviterName: "un jugador de FutStats",
+        expiresAt: null,
+        isSelf: false,
+        alreadyFriends: false,
+        previewAvailable: false,
+      };
+    }
     raise(error);
-    return String(data ?? "");
+    return {
+      inviterName: "Un jugador de FutStats",
+      expiresAt: null,
+      isSelf: false,
+      alreadyFriends: false,
+      previewAvailable: false,
+    };
   },
 
   acceptLink: async (token: string): Promise<string> => {
@@ -113,7 +207,7 @@ export const friendsApi = {
   compare: async (
     friendId: string,
     season: number | "all",
-    format: number | "all"
+    format: number | "all",
   ): Promise<CompareSide[]> => {
     const { data, error } = await supabase.rpc("compare_with_friend", {
       p_friend: friendId,

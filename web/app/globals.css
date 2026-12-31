@@ -1,38 +1,71 @@
 @import "tailwindcss";
 
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --background: #052e16;
+  --surface: rgba(6, 24, 12, 0.82);
+  --surface-elevated: rgba(9, 34, 18, 0.9);
+  --foreground: #f4f8f5;
+  --muted: #a3b8ab;
+  --border-subtle: rgba(255, 255, 255, 0.11);
+  --accent: #22c55e;
+  --accent-hover: #16a34a;
+  --font-display: "Barlow Condensed";
+  --font-sans: "Plus Jakarta Sans";
+  --font-mono: "JetBrains Mono";
 }
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+  --font-display: var(--font-display);
+  --font-sans: var(--font-sans);
+  --font-mono: var(--font-mono);
 }
 
 body {
   background-color: #052e16;
   background-image:
-    linear-gradient(to bottom, transparent 49.8%, rgba(255,255,255,0.15) 49.8%, rgba(255,255,255,0.15) 50.2%, transparent 50.2%),
-    radial-gradient(circle at center 50%, transparent 14.8%, rgba(255,255,255,0.15) 15%, rgba(255,255,255,0.15) 15.5%, transparent 15.7%),
-    repeating-linear-gradient(90deg, #052e16 0px, #052e16 100px, #063e1e 100px, #063e1e 200px);
+    linear-gradient(
+      to bottom,
+      transparent 49.8%,
+      rgba(255, 255, 255, 0.16) 49.8%,
+      rgba(255, 255, 255, 0.16) 50.2%,
+      transparent 50.2%
+    ),
+    radial-gradient(
+      circle at center 50%,
+      transparent 14.8%,
+      rgba(255, 255, 255, 0.16) 15%,
+      rgba(255, 255, 255, 0.16) 15.5%,
+      transparent 15.7%
+    ),
+    repeating-linear-gradient(
+      90deg,
+      #052e16 0px,
+      #052e16 100px,
+      #06401f 100px,
+      #06401f 200px
+    );
   background-attachment: fixed;
-  color: white;
+  color: var(--foreground);
+  font-family: var(--font-sans), system-ui, sans-serif;
+  letter-spacing: 0.01em;
 }
 
-.glass-card {
-  background: rgba(10, 25, 10, 0.9);
+.font-display {
+  font-family: var(--font-display), var(--font-sans), system-ui, sans-serif;
+}
+
+.font-mono-num {
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+.surface-card {
+  background-color: var(--surface);
   backdrop-filter: blur(12px);
-  border: 1px solid rgba(255, 255, 255, 0.1);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid var(--border-subtle);
 }
 
 .no-scrollbar::-webkit-scrollbar {
@@ -46,7 +79,7 @@ body {
 @keyframes slideDown {
   from {
     opacity: 0;
-    transform: translate(-50%, -20px);
+    transform: translate(-50%, -14px);
   }
   to {
     opacity: 1;
@@ -66,7 +99,7 @@ body {
 @keyframes zoomIn {
   from {
     opacity: 0;
-    transform: scale(0.8);
+    transform: scale(0.94);
   }
   to {
     opacity: 1;
@@ -75,80 +108,42 @@ body {
 }
 
 .animate-in {
-  animation: fadeIn 0.3s ease-out, zoomIn 0.3s ease-out;
+  animation: fadeIn 0.2s cubic-bezier(0.16, 1, 0.3, 1), zoomIn 0.2s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
+@media (prefers-reduced-motion: reduce) {
+  .animate-in {
+    animation: none;
+  }
+}
 
 * {
   box-sizing: border-box;
 }
 
-/* Estilos para selects - dropdown oscuro */
+/* Dark native select styling */
 select {
-  background-color: rgba(10, 25, 10, 0.95) !important;
-  background-image: none !important;
-  color: #e5e7eb !important;
-  appearance: none;
-  -webkit-appearance: none;
-  -moz-appearance: none;
+  background-color: rgba(6, 28, 14, 0.88);
+  color: #e9f2ec;
 }
 
-/* Estilos para las opciones del select */
 select option {
-  background-color: rgba(10, 25, 10, 0.95) !important;
-  color: #e5e7eb !important;
-  padding: 12px !important;
+  background-color: #062111;
+  color: #e9f2ec;
+  padding: 10px;
 }
 
-/* Hover en opciones */
-select option:hover,
-select option:checked,
-select option:focus {
-  background-color: rgba(34, 197, 94, 0.2) !important;
-  color: #22c55e !important;
-}
-
-/* Estilos para input date - calendario oscuro */
+/* Dark native date input */
 input[type="date"] {
   color-scheme: dark;
-  background-color: rgba(10, 25, 10, 0.95) !important;
 }
 
-/* Icono del calendario */
 input[type="date"]::-webkit-calendar-picker-indicator {
-  filter: invert(1) brightness(0.8);
-  opacity: 0.7;
+  filter: invert(1) brightness(0.85);
+  opacity: 0.75;
   cursor: pointer;
-  padding: 4px;
 }
 
 input[type="date"]::-webkit-calendar-picker-indicator:hover {
   opacity: 1;
-  filter: invert(1) brightness(1);
-}
-
-/* Calendario desplegado - Chrome/Edge */
-input[type="date"]::-webkit-datetime-edit {
-  color: #e5e7eb;
-}
-
-input[type="date"]::-webkit-datetime-edit-fields-wrapper {
-  color: #e5e7eb;
-}
-
-input[type="date"]::-webkit-datetime-edit-text {
-  color: #9ca3af;
-}
-
-input[type="date"]::-webkit-datetime-edit-month-field,
-input[type="date"]::-webkit-datetime-edit-day-field,
-input[type="date"]::-webkit-datetime-edit-year-field {
-  color: #e5e7eb;
-}
-
-/* Para Firefox */
-@-moz-document url-prefix() {
-  input[type="date"] {
-    color-scheme: dark;
-  }
 }
