@@ -129,16 +129,26 @@ export default function ProfileView({
     setFormError(null);
 
     const cleanedName = draft.displayName.trim().replace(/\s+/g, " ");
-    if (cleanedName.length > 0 && (cleanedName.length < 3 || cleanedName.length > 20)) {
+    if (!cleanedName) {
+      setFormError("El nombre o apodo público es obligatorio");
+      return;
+    }
+    if (cleanedName.length < 3 || cleanedName.length > 20) {
       setFormError("El nombre o apodo debe tener entre 3 y 20 caracteres");
       return;
     }
 
     const cleanedJersey = draft.jerseyNumber.replace(/\D/g, "").slice(0, 2);
+    const jerseyNum = Number(cleanedJersey);
+    if (!cleanedJersey || !Number.isInteger(jerseyNum) || jerseyNum < 1 || jerseyNum > 99) {
+      setFormError("Ingresá tu dorsal (un número del 1 al 99)");
+      return;
+    }
+
     const next: UserProfilePrefs = {
       ...draft,
       displayName: cleanedName,
-      jerseyNumber: cleanedJersey,
+      jerseyNumber: String(jerseyNum),
     };
 
     setSaving(true);
@@ -303,7 +313,7 @@ export default function ProfileView({
                 <input
                   type="text"
                   maxLength={20}
-                  placeholder="Ej: Facu"
+                  placeholder="Ej: Pelusa, El 10, Discoteca"
                   value={draft.displayName}
                   onChange={(e) => {
                     setFormError(null);
@@ -316,7 +326,7 @@ export default function ProfileView({
 
               <div className="min-w-0">
                 <label className="block text-xs font-semibold text-[#8fa196] mb-1.5">
-                  Dorsal (1–99)
+                  Dorsal (1–99) <span className="text-emerald-400">*</span>
                 </label>
                 <input
                   type="text"
@@ -324,12 +334,13 @@ export default function ProfileView({
                   maxLength={2}
                   placeholder="10"
                   value={draft.jerseyNumber}
-                  onChange={(e) =>
+                  onChange={(e) => {
+                    setFormError(null);
                     setDraft((p) => ({
                       ...p,
                       jerseyNumber: e.target.value.replace(/\D/g, "").slice(0, 2),
-                    }))
-                  }
+                    }));
+                  }}
                   className="w-full min-w-0 h-11 bg-[#111a15] border border-white/[0.08] rounded-xl px-3.5 text-sm font-mono-num text-white outline-none focus:border-emerald-500"
                   style={{ fontSize: "16px" }}
                 />

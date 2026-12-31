@@ -35,6 +35,7 @@ import AchievementsView, {
 } from "./components/AchievementsView";
 import FriendsPanel from "./components/FriendsPanel";
 import ProfileView from "./components/ProfileView";
+import ProfileOnboarding from "./components/ProfileOnboarding";
 import EditMatchModal from "./components/EditMatchModal";
 import FeedbackModal from "./components/FeedbackModal";
 import {
@@ -146,6 +147,7 @@ export default function HomePage() {
   const [isInputFocused, setIsInputFocused] = useState(false);
   const [profilePrefs, setProfilePrefs] = useState<UserProfilePrefs>(DEFAULT_PROFILE_PREFS);
   const [profileVersion, setProfileVersion] = useState(0);
+  const [loadedProfileUserId, setLoadedProfileUserId] = useState<string | null>(null);
 
   // Sync tab navigation with URL (?tab=...) so Back/Forward & reload work naturally
   const navigateTab = useCallback((nextTab: TabId) => {
@@ -240,12 +242,13 @@ export default function HomePage() {
   useEffect(() => {
     if (authLoading || !me) return;
     let cancelled = false;
+    const currentUserId = me.id;
 
     (async () => {
       try {
         const [list, loadedProfile] = await Promise.all([
           matchesApi.list(),
-          profileApi.load(me.id),
+          profileApi.load(currentUserId),
         ]);
         if (cancelled) return;
 
@@ -264,7 +267,10 @@ export default function HomePage() {
           showToast("error", errorMessage(err, "No se pudieron cargar los partidos"));
         }
       } finally {
-        if (!cancelled) setLoadingMatches(false);
+        if (!cancelled) {
+          setLoadingMatches(false);
+          setLoadedProfileUserId(currentUserId);
+        }
       }
     })();
 
@@ -280,6 +286,7 @@ export default function HomePage() {
       }
       const res = await profileApi.save(me.id, next, profilePrefs.displayName);
       setProfilePrefs(res.prefs);
+      setProfileVersion((v) => v + 1);
       setFormat(res.prefs.defaultFormat);
       setMatchType(res.prefs.defaultMatchType);
       setPosition(res.prefs.defaultPosition);
@@ -566,7 +573,9 @@ export default function HomePage() {
     router.replace("/login");
   }
 
-  if (authLoading || (!me && loadingMatches)) {
+  const profileLoaded = Boolean(me && loadedProfileUserId === me.id);
+
+  if (authLoading || (!me && loadingMatches) || (me && !profileLoaded)) {
     return (
       <div className="min-h-screen flex items-center justify-center">
         <div className="text-center space-y-2 surface-card rounded-2xl px-8 py-6">
@@ -580,6 +589,18 @@ export default function HomePage() {
   }
 
   if (!me) return null;
+
+  if (!profilePrefs.displayName.trim()) {
+    return (
+      <ProfileOnboarding
+        email={me.email}
+        initialPrefs={profilePrefs}
+        onSavePrefs={handleSaveProfilePrefs}
+        onLogout={handleLogout}
+        onCompleted={(name) => showToast("success", `¡Bienvenido, ${name}! Tu perfil está listo.`)}
+      />
+    );
+  }
 
   const activeUnlock = unlockQueue[0] ?? null;
 
@@ -863,6 +884,7 @@ export default function HomePage() {
                 <FriendsPanel
                   years={seasonYears}
                   myDisplayName={profilePrefs.displayName}
+                  myJerseyNumber={profilePrefs.jerseyNumber}
                   onGoProfile={() => navigateTab("perfil")}
                 />
               )}

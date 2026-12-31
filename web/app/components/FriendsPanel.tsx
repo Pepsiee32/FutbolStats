@@ -21,15 +21,22 @@ function errorMessage(err: unknown, fallback: string) {
   return fallback;
 }
 
+function formatJersey(jersey?: string | null) {
+  const clean = (jersey ?? "").replace(/\D/g, "").slice(0, 2);
+  return clean ? `#${clean}` : "";
+}
+
 type FriendsPanelProps = {
   years: number[];
   myDisplayName: string;
+  myJerseyNumber: string;
   onGoProfile: () => void;
 };
 
 export default function FriendsPanel({
   years,
   myDisplayName,
+  myJerseyNumber,
   onGoProfile,
 }: FriendsPanelProps) {
   const [setupMissing, setSetupMissing] = useState(false);
@@ -232,6 +239,9 @@ export default function FriendsPanel({
   const mine = activeCompare?.find((s) => s.side === "me");
   const theirs = activeCompare?.find((s) => s.side === "friend");
   const selected = accepted.find((r) => r.user_id === selectedId) ?? null;
+  const myCompareLabel = effectiveName || mine?.display_name?.trim() || "Vos";
+  const myJersey = formatJersey(myJerseyNumber || mine?.jersey_number);
+  const friendJersey = formatJersey(theirs?.jersey_number || selected?.jersey_number);
 
   const comparisonMetrics =
     mine && theirs
@@ -340,6 +350,9 @@ export default function FriendsPanel({
               <p className="text-xs text-[#7c8f84]">Tu nombre público</p>
               <p className="text-sm font-semibold text-white truncate mt-0.5">
                 {effectiveName || "Sin apodo configurado"}
+                {effectiveName && myJersey && (
+                  <span className="font-mono-num text-emerald-400 ml-1.5">{myJersey}</span>
+                )}
               </p>
             </div>
             <button
@@ -493,6 +506,11 @@ export default function FriendsPanel({
                           }`}
                         >
                           {row.display_name}
+                          {formatJersey(row.jersey_number) && (
+                            <span className="font-mono-num text-xs text-[#8fa196] ml-1.5">
+                              {formatJersey(row.jersey_number)}
+                            </span>
+                          )}
                         </p>
                         <p className="text-xs text-[#7c8f84] mt-0.5">
                           {active ? "Comparando ahora" : "Tocá para comparar"}
@@ -556,9 +574,24 @@ export default function FriendsPanel({
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-white/[0.08]">
                 <div>
                   <p className="text-xs font-medium text-[#8fa196]">Comparativa mano a mano</p>
-                  <h3 className="font-display text-3xl font-bold text-white mt-0.5">
-                    Vos <span className="text-[#5e7066] mx-1">vs</span>{" "}
-                    <span className="text-emerald-400">{selected.display_name}</span>
+                  <h3 className="font-display text-3xl font-bold text-white mt-0.5 flex flex-wrap items-baseline gap-x-1.5">
+                    <span>
+                      {myCompareLabel}
+                      {myJersey && (
+                        <span className="font-mono-num text-xl text-[#a3b8ab] ml-1.5">
+                          {myJersey}
+                        </span>
+                      )}
+                    </span>
+                    <span className="text-[#5e7066] mx-0.5">vs</span>
+                    <span className="text-emerald-400">
+                      {selected.display_name}
+                      {friendJersey && (
+                        <span className="font-mono-num text-xl text-emerald-300/80 ml-1.5">
+                          {friendJersey}
+                        </span>
+                      )}
+                    </span>
                   </h3>
                 </div>
 
@@ -620,7 +653,12 @@ export default function FriendsPanel({
                   {/* Top V-E-D Scoreboard */}
                   <div className="grid grid-cols-2 gap-4 pb-6 border-b border-white/[0.08]">
                     <div>
-                      <p className="text-xs font-semibold text-[#8fa196]">Vos</p>
+                      <p className="text-xs font-semibold text-[#8fa196] truncate">
+                        {myCompareLabel}
+                        {myJersey && (
+                          <span className="font-mono-num text-[#6f8277] ml-1">{myJersey}</span>
+                        )}
+                      </p>
                       <p className="font-mono-num text-3xl font-bold text-white mt-1">
                         {mine.win_rate.toFixed(0)}%
                       </p>
@@ -631,6 +669,11 @@ export default function FriendsPanel({
                     <div className="text-right">
                       <p className="text-xs font-semibold text-[#8fa196] truncate">
                         {selected.display_name}
+                        {friendJersey && (
+                          <span className="font-mono-num text-emerald-400/80 ml-1">
+                            {friendJersey}
+                          </span>
+                        )}
                       </p>
                       <p className="font-mono-num text-3xl font-bold text-white mt-1">
                         {theirs.win_rate.toFixed(0)}%

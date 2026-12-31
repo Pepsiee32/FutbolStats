@@ -5,6 +5,7 @@ export type FriendRow = {
   friendship_id: string;
   user_id: string;
   display_name: string;
+  jersey_number?: string | null;
   status: "pending" | "accepted";
   incoming: boolean;
 };
@@ -30,6 +31,7 @@ export type FriendInvitePreview = {
 export type CompareSide = {
   side: "me" | "friend";
   display_name: string | null;
+  jersey_number?: string | null;
   played: number;
   wins: number;
   draws: number;
@@ -93,6 +95,7 @@ export const friendsApi = {
     raise(error);
     return ((data as FriendRow[] | null) ?? []).map((row) => ({
       ...row,
+      jersey_number: typeof row.jersey_number === "string" ? row.jersey_number : null,
       incoming: Boolean(row.incoming),
       status: row.status === "accepted" ? "accepted" : "pending",
     }));
@@ -218,6 +221,7 @@ export const friendsApi = {
     return ((data as CompareSide[] | null) ?? []).map((row) => ({
       side: row.side === "friend" ? "friend" : "me",
       display_name: row.display_name,
+      jersey_number: typeof row.jersey_number === "string" ? row.jersey_number : null,
       played: num(row.played),
       wins: num(row.wins),
       draws: num(row.draws),
