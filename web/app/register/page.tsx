@@ -56,7 +56,9 @@ export default function RegisterPage() {
       await auth.register(email, password);
       setMsg("OK ✅ Cuenta creada. Redirigiendo...");
       setTimeout(() => {
-        router.push("/login");
+        const next = new URLSearchParams(window.location.search).get("next") || "";
+        const safe = next.startsWith("/invite/") && !next.startsWith("//") ? next : "";
+        router.push(safe ? `/login?next=${encodeURIComponent(safe)}` : "/login");
       }, 1500);
     } catch (e: any) {
       const errorMessage = e.message ?? String(e) ?? "Error desconocido";

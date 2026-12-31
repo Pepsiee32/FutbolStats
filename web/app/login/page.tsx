@@ -4,6 +4,7 @@ import { useState, FormEvent, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { useAuth } from "../providers/AuthProvider";
+import { inviteNextPath } from "@/services/friends";
 
 export default function LoginPage() {
   const { login, me, loading } = useAuth();
@@ -14,6 +15,7 @@ export default function LoginPage() {
   const [msg, setMsg] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
+  const [nextPath, setNextPath] = useState("/");
 
   // Detectar si hay tokens de recuperación de contraseña en la URL y redirigir
   useEffect(() => {
@@ -32,10 +34,14 @@ export default function LoginPage() {
     }
   }, [router]);
 
+  useEffect(() => {
+    setNextPath(inviteNextPath());
+  }, []);
+
   // Redirigir si ya está autenticado
   useEffect(() => {
     if (!loading && me) {
-      router.replace("/");
+      router.replace(inviteNextPath());
     }
   }, [me, loading, router]);
 
@@ -55,7 +61,7 @@ export default function LoginPage() {
       await new Promise(resolve => setTimeout(resolve, 500));
       setMsg("OK ✅");
       // Usar replace en vez de push para evitar que el usuario pueda volver atrás
-      router.replace("/");
+      router.replace(inviteNextPath());
     } catch (e: any) {
       const errorMessage = e.message ?? String(e) ?? "Error desconocido";
       setMsg(`Error ❌ ${errorMessage}`);
@@ -183,7 +189,7 @@ export default function LoginPage() {
               <p className="text-[10px] text-gray-400">
                 ¿No tienes una cuenta?{" "}
                 <Link
-                  href="/register"
+                  href={nextPath === "/" ? "/register" : `/register?next=${encodeURIComponent(nextPath)}`}
                   className="font-black uppercase text-green-400 hover:text-green-300 transition-colors"
                 >
                   Crear cuenta

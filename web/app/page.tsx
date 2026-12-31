@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useAuth } from "./providers/AuthProvider";
 import { matchesApi, type Match, type MatchType, resultLabel, type CreateMatchRequest } from "@/services/matches";
 import { feedbackApi, type FeedbackKind } from "@/services/feedback";
+import FriendsPanel from "./components/FriendsPanel";
 import { translateError } from "@/utils/errorTranslations";
 import confetti from "canvas-confetti";
 import {
@@ -37,7 +38,7 @@ ChartJS.register(
   Filler
 );
 
-type Tab = "inicio" | "stats" | "logros" | "historial";
+type Tab = "inicio" | "stats" | "logros" | "historial" | "amigos";
 type HistorialDateMode = "all" | "week" | "month" | "year";
 
 function fmtDate(d: string) {
@@ -1843,6 +1844,17 @@ export default function HomePage() {
         >
           <i className="fas fa-history text-[11px] sm:text-[12px]"></i>
           Historial
+        </button>
+
+        <button
+          onClick={() => setTab("amigos")}
+          className={`px-2.5 sm:px-3 py-1.5 sm:py-2 rounded-full text-[9px] sm:text-[10px] font-black uppercase tracking-wider sm:tracking-widest flex items-center gap-1.5 sm:gap-2 whitespace-nowrap transition-colors ${
+            tab === "amigos" ? "bg-green-500 text-black" : "text-gray-300 hover:bg-white/10"
+          }`}
+          type="button"
+        >
+          <i className="fas fa-users text-[11px] sm:text-[12px]"></i>
+          Amigos
         </button>
         </div>
       </div>
@@ -3736,6 +3748,8 @@ export default function HomePage() {
             })()}
           </div>
         )}
+
+        {tab === "amigos" && <FriendsPanel years={seasonYears} />}
 
         {/* HISTORIAL */}
         {tab === "historial" && (
