@@ -421,7 +421,7 @@ export default function StatsView({
 
         {/* Collapsible Secondary Filters */}
         {filtersOpen && (
-          <div className="surface-card rounded-2xl p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+          <div className="surface-card rounded-2xl p-3.5 sm:p-4 grid grid-cols-2 lg:grid-cols-4 gap-3">
             <div>
               <label className="block text-xs font-medium text-[#8fa196] mb-1.5">
                 Competencia
@@ -520,40 +520,40 @@ export default function StatsView({
         <>
           {/* Compact KPI Strip */}
           <div className="surface-card rounded-2xl grid grid-cols-2 lg:grid-cols-4 overflow-hidden">
-            <div className="p-4 sm:p-5 border-b border-r border-white/[0.08] lg:border-b-0">
+            <div className="p-3.5 sm:p-5 border-b border-r border-white/[0.08] lg:border-b-0 min-w-0">
               <p className="text-xs font-medium text-[#8fa196]">Partidos</p>
-              <p className="font-mono-num text-2xl sm:text-3xl font-bold text-white mt-1.5">
+              <p className="font-mono-num text-xl sm:text-3xl font-bold text-white mt-1.5 whitespace-nowrap">
                 {metrics.played}
               </p>
-              <p className="font-mono-num text-xs text-[#7c8f84] mt-1">
+              <p className="font-mono-num text-[11px] sm:text-xs text-[#7c8f84] mt-1">
                 {metrics.wins}V · {metrics.draws}E · {metrics.losses}D
               </p>
             </div>
 
-            <div className="p-4 sm:p-5 border-b border-white/[0.08] lg:border-b-0 lg:border-r">
+            <div className="p-3.5 sm:p-5 border-b border-white/[0.08] lg:border-b-0 lg:border-r min-w-0">
               <p className="text-xs font-medium text-[#8fa196]">Efectividad</p>
-              <p className="font-mono-num text-2xl sm:text-3xl font-bold text-emerald-400 mt-1.5">
+              <p className="font-mono-num text-xl sm:text-3xl font-bold text-emerald-400 mt-1.5 whitespace-nowrap">
                 {metrics.winRate.toFixed(0)}%
               </p>
-              <p className="font-mono-num text-xs text-[#7c8f84] mt-1">
+              <p className="font-mono-num text-[11px] sm:text-xs text-[#7c8f84] mt-1">
                 {metrics.mvps} MVP ({metrics.mvpRate.toFixed(0)}%)
               </p>
             </div>
 
-            <div className="p-4 sm:p-5 border-r border-white/[0.08]">
+            <div className="p-3.5 sm:p-5 border-r border-white/[0.08] min-w-0">
               <p className="text-xs font-medium text-[#8fa196]">Goles y asistencias</p>
-              <p className="font-mono-num text-2xl sm:text-3xl font-bold text-white mt-1.5">
+              <p className="font-mono-num text-xl sm:text-3xl font-bold text-white mt-1.5 whitespace-nowrap">
                 {metrics.goals}G · {metrics.assists}A
               </p>
-              <p className="font-mono-num text-xs text-[#7c8f84] mt-1">
+              <p className="font-mono-num text-[11px] sm:text-xs text-[#7c8f84] mt-1">
                 {metrics.avgGoals.toFixed(2)} G/PJ · {metrics.avgAssists.toFixed(2)} A/PJ
               </p>
             </div>
 
-            <div className="p-4 sm:p-5">
+            <div className="p-3.5 sm:p-5 min-w-0">
               <p className="text-xs font-medium text-[#8fa196]">Calificación media</p>
               <p
-                className="font-mono-num text-2xl sm:text-3xl font-bold mt-1.5"
+                className="font-mono-num text-xl sm:text-3xl font-bold mt-1.5 whitespace-nowrap"
                 style={{
                   color:
                     metrics.avgRating !== null ? ratingColor(metrics.avgRating) : "#f1f5f2",
@@ -561,7 +561,7 @@ export default function StatsView({
               >
                 {metrics.avgRating !== null ? `${metrics.avgRating.toFixed(1)} / 10` : "—"}
               </p>
-              <p className="font-mono-num text-xs text-[#7c8f84] mt-1">
+              <p className="font-mono-num text-[11px] sm:text-xs text-[#7c8f84] mt-1">
                 {metrics.goalParticipation !== null
                   ? `${metrics.goalParticipation.toFixed(0)}% particip. gol`
                   : `${metrics.scoringMatchesPct.toFixed(0)}% aportando`}
@@ -573,14 +573,14 @@ export default function StatsView({
           {subTab === "resumen" && (
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-stretch">
               {/* Left: Player Radar */}
-              <div className="surface-card rounded-2xl p-5 sm:p-6 flex flex-col">
+              <div className="surface-card rounded-2xl p-4 sm:p-6 flex flex-col">
                 <div>
                   <h3 className="text-sm font-semibold text-white">Perfil de jugador</h3>
                   <p className="text-xs text-[#7c8f84] mt-0.5">
                     Equilibrio entre goleo, creación, resultados y constancia.
                   </p>
                 </div>
-                <div className="h-[260px] sm:h-[280px] flex-1 flex items-center justify-center mt-4">
+                <div className="h-[240px] sm:h-[280px] flex-1 flex items-center justify-center mt-4">
                   <Radar
                     data={radarData}
                     options={{
@@ -606,7 +606,7 @@ export default function StatsView({
               </div>
 
               {/* Right: Consolidated Balance, Streaks & Team Impact */}
-              <div className="surface-card rounded-2xl p-5 sm:p-6 flex flex-col justify-between gap-6">
+              <div className="surface-card rounded-2xl p-4 sm:p-6 flex flex-col justify-between gap-6">
                 {/* Results bar */}
                 <div className="space-y-3">
                   <h3 className="text-sm font-semibold text-white">Balance de resultados</h3>
@@ -637,7 +637,7 @@ export default function StatsView({
                       <p className="text-xs text-[#7c8f84]">Victorias</p>
                       <p className="text-base font-bold text-emerald-400 mt-0.5">
                         {metrics.wins}{" "}
-                        <span className="text-xs font-normal text-[#7c8f84]">
+                        <span className="block sm:inline text-xs font-normal text-[#7c8f84]">
                           ({metrics.winRate.toFixed(0)}%)
                         </span>
                       </p>
@@ -646,7 +646,7 @@ export default function StatsView({
                       <p className="text-xs text-[#7c8f84]">Empates</p>
                       <p className="text-base font-bold text-[#c7d3cc] mt-0.5">
                         {metrics.draws}{" "}
-                        <span className="text-xs font-normal text-[#7c8f84]">
+                        <span className="block sm:inline text-xs font-normal text-[#7c8f84]">
                           ({metrics.drawRate.toFixed(0)}%)
                         </span>
                       </p>
@@ -655,7 +655,7 @@ export default function StatsView({
                       <p className="text-xs text-[#7c8f84]">Derrotas</p>
                       <p className="text-base font-bold text-red-400 mt-0.5">
                         {metrics.losses}{" "}
-                        <span className="text-xs font-normal text-[#7c8f84]">
+                        <span className="block sm:inline text-xs font-normal text-[#7c8f84]">
                           ({metrics.lossRate.toFixed(0)}%)
                         </span>
                       </p>
@@ -725,7 +725,7 @@ export default function StatsView({
           {/* SUBTAB 2: EVOLUCION (2 clean charts instead of 3) */}
           {subTab === "evolucion" && (
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-stretch">
-              <div className="surface-card rounded-2xl p-5 sm:p-6 flex flex-col">
+              <div className="surface-card rounded-2xl p-4 sm:p-6 flex flex-col">
                 <div className="flex flex-wrap items-baseline justify-between gap-2 mb-4">
                   <div>
                     <h3 className="text-sm font-semibold text-white">
@@ -741,7 +741,7 @@ export default function StatsView({
                   </div>
                 </div>
 
-                <div className="h-[240px] flex-1">
+                <div className="h-[220px] sm:h-[240px] flex-1">
                   <Line
                     data={contributionLineData}
                     options={{
@@ -764,7 +764,7 @@ export default function StatsView({
                 </div>
               </div>
 
-              <div className="surface-card rounded-2xl p-5 sm:p-6 flex flex-col">
+              <div className="surface-card rounded-2xl p-4 sm:p-6 flex flex-col">
                 <div className="mb-4">
                   <h3 className="text-sm font-semibold text-white">Calificación partido a partido</h3>
                   <p className="text-xs text-[#7c8f84] mt-0.5">
@@ -777,7 +777,7 @@ export default function StatsView({
                     Todavía no tenés calificaciones registradas en este filtro.
                   </p>
                 ) : (
-                  <div className="h-[240px] flex-1">
+                  <div className="h-[220px] sm:h-[240px] flex-1">
                     <Line
                       data={ratingLineData.data}
                       options={{

@@ -558,7 +558,7 @@ export default function RivalsSection({
               </button>
 
               {/* Main H2H Overview Card */}
-              <div className="surface-card rounded-2xl p-5 sm:p-6 space-y-6">
+              <div className="surface-card rounded-2xl p-4 sm:p-6 space-y-6">
                 <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
                   <div className="min-w-0">
                     <p className="text-xs font-medium text-[#8fa196]">Historial directo contra</p>
@@ -567,11 +567,13 @@ export default function RivalsSection({
                     </h3>
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-2 shrink-0">
+                  <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 w-full sm:w-auto shrink-0">
                     <button
                       type="button"
                       onClick={() => onRegisterAgainstRival(activeRivalName)}
-                      className="h-10 px-3.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-black font-semibold text-xs inline-flex items-center gap-1.5 transition-colors"
+                      className={`h-10 px-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-black font-semibold text-xs inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap ${
+                        h2hMatchesAll.length === 0 ? "col-span-2 sm:col-span-1" : ""
+                      }`}
                     >
                       <IconPlus size={14} />
                       <span>Registrar partido</span>
@@ -580,7 +582,7 @@ export default function RivalsSection({
                       <button
                         type="button"
                         onClick={() => onFilterHistoryByRival(activeRivalName)}
-                        className="h-10 px-3.5 rounded-xl bg-[#111a15] border border-white/[0.08] hover:border-white/20 text-[#c7d3cc] hover:text-white font-semibold text-xs transition-colors"
+                        className="h-10 px-3 rounded-xl bg-[#111a15] border border-white/[0.08] hover:border-white/20 text-[#c7d3cc] hover:text-white font-semibold text-xs inline-flex items-center justify-center transition-colors whitespace-nowrap"
                       >
                         Ver en historial
                       </button>
@@ -590,7 +592,7 @@ export default function RivalsSection({
 
                 {/* Format Filter */}
                 {h2hMatchesAll.length > 0 && (
-                  <div className="flex items-center gap-1 p-1 rounded-xl bg-[#051a0d]/80 border border-white/[0.08] overflow-x-auto max-w-full no-scrollbar">
+                  <div className="flex flex-wrap items-center gap-1 p-1 rounded-xl bg-[#051a0d]/80 border border-white/[0.08]">
                     <button
                       type="button"
                       onClick={() => setFormatFilter("all")}
@@ -835,11 +837,11 @@ export default function RivalsSection({
               {/* Chronological Matches vs Rival */}
               {h2hMatches.length > 0 && (
                 <div className="surface-card rounded-2xl overflow-hidden">
-                  <div className="px-5 py-4 border-b border-white/[0.08] flex items-center justify-between">
-                    <h4 className="text-sm font-semibold text-white">
+                  <div className="px-4 sm:px-5 py-4 border-b border-white/[0.08] flex items-center justify-between gap-3">
+                    <h4 className="text-sm font-semibold text-white truncate min-w-0">
                       Partidos contra {activeRivalName}
                     </h4>
-                    <span className="font-mono-num text-xs text-[#7c8f84]">
+                    <span className="font-mono-num text-xs text-[#7c8f84] shrink-0">
                       {h2hMatches.length} {h2hMatches.length === 1 ? "partido" : "partidos"}
                     </span>
                   </div>
@@ -854,7 +856,7 @@ export default function RivalsSection({
                       return (
                         <li
                           key={m.id}
-                          className="px-5 py-3.5 flex items-center justify-between gap-4"
+                          className="px-4 sm:px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 sm:gap-4"
                         >
                           <div className="min-w-0">
                             <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm">
@@ -884,8 +886,8 @@ export default function RivalsSection({
                             )}
                           </div>
 
-                          <div className="text-right shrink-0">
-                            <div className="flex items-baseline justify-end gap-2">
+                          <div className="flex items-center justify-between sm:block sm:text-right shrink-0">
+                            <div className="flex items-baseline sm:justify-end gap-2">
                               <span className={`text-xs font-semibold ${resultColorClass(m.result)}`}>
                                 {resultLabel(m.result)}
                               </span>
@@ -895,7 +897,7 @@ export default function RivalsSection({
                                 </span>
                               )}
                             </div>
-                            <p className="font-mono-num text-xs text-[#8fa196] mt-0.5">
+                            <p className="font-mono-num text-xs text-[#8fa196] sm:mt-0.5">
                               {m.goals ?? 0}G · {m.assists ?? 0}A
                               {typeof r === "number" ? ` · ${r}/10` : ""}
                               {m.isMvp ? " · MVP" : ""}

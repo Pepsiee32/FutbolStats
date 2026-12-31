@@ -58,7 +58,7 @@ export default function ConfirmDialog({
       }}
     >
       <div
-        className="w-full max-w-md surface-card rounded-2xl p-5 sm:p-6 space-y-5"
+        className="w-full max-w-md surface-card rounded-2xl p-5 sm:p-6 max-h-[90dvh] overflow-y-auto space-y-5"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-start justify-between gap-3">
@@ -108,12 +108,12 @@ export default function ConfirmDialog({
           </div>
         )}
 
-        <div className="flex items-center justify-end gap-2 pt-1">
+        <div className="flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2 pt-1">
           <button
             type="button"
             disabled={busy}
             onClick={onCancel}
-            className="h-11 px-4 rounded-xl bg-white/5 hover:bg-white/10 text-xs font-semibold text-[#c7d3cc] hover:text-white transition-colors disabled:opacity-40"
+            className="w-full sm:w-auto h-11 px-4 rounded-xl bg-white/5 hover:bg-white/10 text-xs font-semibold text-[#c7d3cc] hover:text-white transition-colors disabled:opacity-40"
           >
             {cancelLabel}
           </button>
@@ -121,7 +121,7 @@ export default function ConfirmDialog({
             type="button"
             disabled={!canConfirm}
             onClick={() => void onConfirm()}
-            className={`h-11 px-5 rounded-xl text-xs font-semibold transition-colors disabled:opacity-40 cursor-pointer ${
+            className={`w-full sm:w-auto h-11 px-5 rounded-xl text-xs font-semibold transition-colors disabled:opacity-40 cursor-pointer ${
               variant === "danger"
                 ? "bg-red-500 hover:bg-red-400 text-black"
                 : "bg-emerald-500 hover:bg-emerald-400 text-black"

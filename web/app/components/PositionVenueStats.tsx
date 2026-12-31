@@ -140,31 +140,31 @@ export default function PositionVenueStats({
             <span className="font-mono-num text-xs text-[#7c8f84]">{gkRow.played} PJ</span>
           </div>
 
-          <div className="grid grid-cols-3 gap-3 pt-1">
-            <div>
-              <p className="text-xs text-[#7c8f84]">Vallas invictas</p>
-              <p className="font-mono-num text-2xl font-bold text-emerald-400 mt-0.5">
+          <div className="grid grid-cols-3 gap-2 sm:gap-3 pt-1">
+            <div className="min-w-0">
+              <p className="text-[11px] sm:text-xs text-[#7c8f84] leading-tight">Vallas invictas</p>
+              <p className="font-mono-num text-xl sm:text-2xl font-bold text-emerald-400 mt-0.5">
                 {gkRow.cleanSheets}
               </p>
               <p className="font-mono-num text-xs text-[#7c8f84]">
                 {gkRow.cleanSheetRate.toFixed(0)}%
               </p>
             </div>
-            <div>
-              <p className="text-xs text-[#7c8f84]">Atajadas</p>
-              <p className="font-mono-num text-2xl font-bold text-white mt-0.5">
+            <div className="min-w-0">
+              <p className="text-[11px] sm:text-xs text-[#7c8f84] leading-tight">Atajadas</p>
+              <p className="font-mono-num text-xl sm:text-2xl font-bold text-white mt-0.5">
                 {gkRow.saves}
               </p>
               <p className="font-mono-num text-xs text-[#7c8f84]">
                 {gkRow.avgSaves.toFixed(1)}/PJ
               </p>
             </div>
-            <div>
-              <p className="text-xs text-[#7c8f84]">Goles rec./PJ</p>
-              <p className="font-mono-num text-2xl font-bold text-white mt-0.5">
+            <div className="min-w-0">
+              <p className="text-[11px] sm:text-xs text-[#7c8f84] leading-tight">Goles rec./PJ</p>
+              <p className="font-mono-num text-xl sm:text-2xl font-bold text-white mt-0.5">
                 {gkRow.avgConceded !== null ? gkRow.avgConceded.toFixed(1) : "—"}
               </p>
-              <p className="text-xs text-[#7c8f84]">promedio</p>
+              <p className="text-[11px] sm:text-xs text-[#7c8f84]">promedio</p>
             </div>
           </div>
         </div>

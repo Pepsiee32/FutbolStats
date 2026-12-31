@@ -7,11 +7,15 @@ import { compareMatchDatesDesc, getMatchYear } from "@/utils/dates";
 export type AchievementCategory =
   | "goles"
   | "asistencias"
+  | "atajadas"
+  | "vallas"
+  | "pies"
   | "partidos"
   | "victorias"
   | "speciales";
 
 export type AchievementRarity = "common" | "epic" | "legendary";
+export type AchievementAudience = "all" | "outfield" | "gk";
 
 export type AchievementStatus = {
   current: number;
@@ -24,6 +28,7 @@ export type AchievementStatus = {
 export type AchievementDef = {
   key: string;
   category: AchievementCategory;
+  audience?: AchievementAudience;
   icon: string;
   title: string;
   description: string | ((status: AchievementStatus) => string);
@@ -34,10 +39,11 @@ export type AchievementDef = {
 };
 
 export const ACHIEVEMENT_DEFS: AchievementDef[] = [
-  // GOLES
+  // GOLES (jugador de campo)
   {
     key: "goleador",
     category: "goles",
+    audience: "outfield",
     icon: "⚽",
     title: "Goleador",
     description: "10 goles totales.",
@@ -46,6 +52,7 @@ export const ACHIEVEMENT_DEFS: AchievementDef[] = [
   {
     key: "rompeRedes",
     category: "goles",
+    audience: "outfield",
     icon: "🥅",
     title: "Rompe-redes",
     description: "50 goles totales.",
@@ -54,6 +61,7 @@ export const ACHIEVEMENT_DEFS: AchievementDef[] = [
   {
     key: "leyendaGoles",
     category: "goles",
+    audience: "outfield",
     icon: "👑",
     title: "Leyenda",
     description: "100 goles totales.",
@@ -63,6 +71,7 @@ export const ACHIEVEMENT_DEFS: AchievementDef[] = [
   {
     key: "hatTrick",
     category: "goles",
+    audience: "outfield",
     icon: "🎩",
     title: "Hat-trick",
     description: "3 goles en un partido.",
@@ -72,6 +81,7 @@ export const ACHIEVEMENT_DEFS: AchievementDef[] = [
   {
     key: "poker",
     category: "goles",
+    audience: "outfield",
     icon: "🃏",
     title: "Póker",
     description: "4 goles en un partido.",
@@ -82,6 +92,7 @@ export const ACHIEVEMENT_DEFS: AchievementDef[] = [
   {
     key: "messi91",
     category: "goles",
+    audience: "outfield",
     icon: "🐐",
     title: "Messi 2012",
     description: (a) => `91 goles en el año ${a.year ?? new Date().getFullYear()}.`,
@@ -90,10 +101,11 @@ export const ACHIEVEMENT_DEFS: AchievementDef[] = [
     valueText: (a) => `Temporada ${a.year ?? new Date().getFullYear()}: ${a.current} / ${a.target}`,
   },
 
-  // ASISTENCIAS
+  // ASISTENCIAS (jugador de campo)
   {
     key: "asistidor",
     category: "asistencias",
+    audience: "outfield",
     icon: "👟",
     title: "Asistidor",
     description: "10 asistencias totales.",
@@ -102,6 +114,7 @@ export const ACHIEVEMENT_DEFS: AchievementDef[] = [
   {
     key: "asistidorSerial",
     category: "asistencias",
+    audience: "outfield",
     icon: "🤝",
     title: "Asistidor serial",
     description: "25 asistencias totales.",
@@ -110,6 +123,7 @@ export const ACHIEVEMENT_DEFS: AchievementDef[] = [
   {
     key: "maestroAsist",
     category: "asistencias",
+    audience: "outfield",
     icon: "🧠",
     title: "Maestro del pase",
     description: "50 asistencias totales.",
@@ -119,6 +133,7 @@ export const ACHIEVEMENT_DEFS: AchievementDef[] = [
   {
     key: "tripleAsistencia",
     category: "asistencias",
+    audience: "outfield",
     icon: "🧙‍♂️",
     title: "Triple asistencia",
     description: "3 asistencias en un partido.",
@@ -241,6 +256,7 @@ export const ACHIEVEMENT_DEFS: AchievementDef[] = [
   {
     key: "completo",
     category: "speciales",
+    audience: "outfield",
     hidden: true,
     icon: "☯️",
     title: "Partido completo",
@@ -252,6 +268,7 @@ export const ACHIEVEMENT_DEFS: AchievementDef[] = [
   {
     key: "vallaInvicta",
     category: "speciales",
+    audience: "outfield",
     icon: "🧤",
     title: "Valla invicta",
     description: "5 partidos sin recibir goles.",
@@ -260,6 +277,7 @@ export const ACHIEVEMENT_DEFS: AchievementDef[] = [
   {
     key: "jugadorTotal",
     category: "speciales",
+    audience: "outfield",
     hidden: true,
     icon: "👽",
     title: "Jugador total",
@@ -277,7 +295,148 @@ export const ACHIEVEMENT_DEFS: AchievementDef[] = [
     valueText: (a) => `Mejor racha: ${a.current}`,
     rarity: "epic",
   },
+
+  // ATAJADAS (arquero)
+  {
+    key: "guantesPuestos",
+    category: "atajadas",
+    audience: "gk",
+    icon: "🧤",
+    title: "Guantes puestos",
+    description: "Jugá tu primer partido como arquero.",
+    barColor: "#34d399",
+  },
+  {
+    key: "manosSeguras",
+    category: "atajadas",
+    audience: "gk",
+    icon: "✋",
+    title: "Manos seguras",
+    description: "25 atajadas totales como arquero.",
+    barColor: "#34d399",
+  },
+  {
+    key: "muralla",
+    category: "atajadas",
+    audience: "gk",
+    icon: "🧱",
+    title: "Muralla",
+    description: "100 atajadas totales como arquero.",
+    barColor: "#34d399",
+    rarity: "epic",
+  },
+  {
+    key: "leyendaArco",
+    category: "atajadas",
+    audience: "gk",
+    icon: "👑",
+    title: "Leyenda del arco",
+    description: "250 atajadas totales como arquero.",
+    barColor: "#34d399",
+    rarity: "legendary",
+  },
+  {
+    key: "nocheImposible",
+    category: "atajadas",
+    audience: "gk",
+    icon: "🕸️",
+    title: "Noche imposible",
+    description: "8 o más atajadas en un solo partido.",
+    barColor: "#34d399",
+    rarity: "epic",
+    valueText: (a) => `Mejor marca: ${a.current} atajadas`,
+  },
+
+  // ARCO EN CERO (arquero)
+  {
+    key: "primerCero",
+    category: "vallas",
+    audience: "gk",
+    icon: "🔐",
+    title: "Primer candado",
+    description: "Mantené tu arco en cero por primera vez.",
+    barColor: "#38bdf8",
+  },
+  {
+    key: "arcoCerrado",
+    category: "vallas",
+    audience: "gk",
+    icon: "🔒",
+    title: "Arco cerrado",
+    description: "3 vallas invictas atajando.",
+    barColor: "#38bdf8",
+  },
+  {
+    key: "dibuMode",
+    category: "vallas",
+    audience: "gk",
+    icon: "🇦🇷",
+    title: "Modo Dibu",
+    description: "10 vallas invictas como arquero.",
+    barColor: "#38bdf8",
+    rarity: "legendary",
+  },
+  {
+    key: "rachaCero",
+    category: "vallas",
+    audience: "gk",
+    hidden: true,
+    icon: "🧊",
+    title: "Imbatible",
+    description: "3 partidos seguidos sin recibir goles atajando.",
+    barColor: "#38bdf8",
+    valueText: (a) => `Mejor racha: ${a.current}`,
+    rarity: "epic",
+  },
+
+  // JUEGO CON LOS PIES (goles y asistencias calibrados para arquero)
+  {
+    key: "saqueLargo",
+    category: "pies",
+    audience: "gk",
+    icon: "🦶",
+    title: "Saque largo",
+    description: "Dá tu primera asistencia jugando de arquero.",
+    barColor: "#eab308",
+  },
+  {
+    key: "arqueroLibero",
+    category: "pies",
+    audience: "gk",
+    icon: "🎯",
+    title: "Arquero líbero",
+    description: "5 asistencias totales jugando de arquero.",
+    barColor: "#eab308",
+    rarity: "epic",
+  },
+  {
+    key: "arqueroGoleador",
+    category: "pies",
+    audience: "gk",
+    icon: "🤯",
+    title: "Chilavert",
+    description: "Convertí un gol jugando de arquero.",
+    barColor: "#fbbf24",
+    rarity: "epic",
+  },
+  {
+    key: "rogerioCeni",
+    category: "pies",
+    audience: "gk",
+    hidden: true,
+    icon: "🔥",
+    title: "Rogério Ceni",
+    description: "5 goles totales jugando de arquero.",
+    barColor: "#fbbf24",
+    rarity: "legendary",
+  },
 ];
+
+export function getActiveAchievementDefs(isGoalkeeper: boolean): AchievementDef[] {
+  return isGoalkeeper
+    ? ACHIEVEMENT_DEFS.filter((def) => def.audience !== "outfield")
+    : ACHIEVEMENT_DEFS.filter((def) => def.audience !== "gk");
+}
 
 export function computeAchievements(items: Match[]): Record<string, AchievementStatus> {
   const totalGoals = items.reduce((acc, m) => acc + (m.goals ?? 0), 0);
@@ -302,6 +461,17 @@ export function computeAchievements(items: Match[]): Record<string, AchievementS
     return typeof conceded === "number" && conceded === 0 ? acc + 1 : acc;
   }, 0);
 
+  const gkMatchList = items.filter((m) => m.position === "gk");
+  const gkMatches = gkMatchList.length;
+  const totalSaves = gkMatchList.reduce((acc, m) => acc + (m.saves ?? 0), 0);
+  const maxSavesInMatch = gkMatchList.reduce((acc, m) => Math.max(acc, m.saves ?? 0), 0);
+  const gkCleanSheets = gkMatchList.reduce((acc, m) => {
+    const conceded = m.goalsConceded ?? m.goals_conceded ?? null;
+    return typeof conceded === "number" && conceded === 0 ? acc + 1 : acc;
+  }, 0);
+  const gkGoals = gkMatchList.reduce((acc, m) => acc + (m.goals ?? 0), 0);
+  const gkAssists = gkMatchList.reduce((acc, m) => acc + (m.assists ?? 0), 0);
+
   const sortedByDate = [...items].sort((a, b) => compareMatchDatesDesc(b.date, a.date));
 
   const currentYear = new Date().getFullYear();
@@ -311,6 +481,8 @@ export function computeAchievements(items: Match[]): Record<string, AchievementS
   let winStreak = 0;
   let maxUnbeatenStreak = 0;
   let unbeatenStreak = 0;
+  let maxGkCleanSheetStreak = 0;
+  let gkCleanSheetStreak = 0;
 
   const unlockedAt: Record<string, string | undefined> = {};
   const mark = (key: string, date: string | undefined) => {
@@ -323,6 +495,11 @@ export function computeAchievements(items: Match[]): Record<string, AchievementS
   let cumMVPs = 0;
   let cumMatches = 0;
   let cumCleanSheets = 0;
+  let cumGkMatches = 0;
+  let cumSaves = 0;
+  let cumGkCleanSheets = 0;
+  let cumGkGoals = 0;
+  let cumGkAssists = 0;
   let yearGoalsCum = 0;
   const formatsSet = new Set<number>();
 
@@ -339,6 +516,33 @@ export function computeAchievements(items: Match[]): Record<string, AchievementS
 
     const conceded = m.goalsConceded ?? m.goals_conceded ?? null;
     if (typeof conceded === "number" && conceded === 0) cumCleanSheets += 1;
+
+    if (m.position === "gk") {
+      const saves = m.saves ?? 0;
+      const isZero = typeof conceded === "number" && conceded === 0;
+      cumGkMatches += 1;
+      cumSaves += saves;
+      cumGkGoals += goals;
+      cumGkAssists += assists;
+      if (isZero) cumGkCleanSheets += 1;
+
+      gkCleanSheetStreak = isZero ? gkCleanSheetStreak + 1 : 0;
+      maxGkCleanSheetStreak = Math.max(maxGkCleanSheetStreak, gkCleanSheetStreak);
+
+      if (cumGkMatches >= 1) mark("guantesPuestos", date);
+      if (cumSaves >= 25) mark("manosSeguras", date);
+      if (cumSaves >= 100) mark("muralla", date);
+      if (cumSaves >= 250) mark("leyendaArco", date);
+      if (saves >= 8) mark("nocheImposible", date);
+      if (cumGkCleanSheets >= 1) mark("primerCero", date);
+      if (cumGkCleanSheets >= 3) mark("arcoCerrado", date);
+      if (cumGkCleanSheets >= 10) mark("dibuMode", date);
+      if (gkCleanSheetStreak >= 3) mark("rachaCero", date);
+      if (cumGkAssists >= 1) mark("saqueLargo", date);
+      if (cumGkAssists >= 5) mark("arqueroLibero", date);
+      if (cumGkGoals >= 1) mark("arqueroGoleador", date);
+      if (cumGkGoals >= 5) mark("rogerioCeni", date);
+    }
 
     const fmt = typeof m.format === "number" ? m.format : Number(m.format);
     if ([5, 7, 8, 11].includes(fmt)) formatsSet.add(fmt);
@@ -423,14 +627,29 @@ export function computeAchievements(items: Match[]): Record<string, AchievementS
     regular: { current: totalMatches, target: 10, unlocked: totalMatches >= 10, unlockedAt: unlockedAt.regular },
     incansable: { current: totalMatches, target: 30, unlocked: totalMatches >= 30, unlockedAt: unlockedAt.incansable },
     veterano: { current: totalMatches, target: 100, unlocked: totalMatches >= 100, unlockedAt: unlockedAt.veterano },
+    guantesPuestos: { current: gkMatches, target: 1, unlocked: gkMatches >= 1, unlockedAt: unlockedAt.guantesPuestos },
+    manosSeguras: { current: totalSaves, target: 25, unlocked: totalSaves >= 25, unlockedAt: unlockedAt.manosSeguras },
+    muralla: { current: totalSaves, target: 100, unlocked: totalSaves >= 100, unlockedAt: unlockedAt.muralla },
+    leyendaArco: { current: totalSaves, target: 250, unlocked: totalSaves >= 250, unlockedAt: unlockedAt.leyendaArco },
+    nocheImposible: { current: maxSavesInMatch, target: 8, unlocked: maxSavesInMatch >= 8, unlockedAt: unlockedAt.nocheImposible },
+    primerCero: { current: gkCleanSheets, target: 1, unlocked: gkCleanSheets >= 1, unlockedAt: unlockedAt.primerCero },
+    arcoCerrado: { current: gkCleanSheets, target: 3, unlocked: gkCleanSheets >= 3, unlockedAt: unlockedAt.arcoCerrado },
+    dibuMode: { current: gkCleanSheets, target: 10, unlocked: gkCleanSheets >= 10, unlockedAt: unlockedAt.dibuMode },
+    rachaCero: { current: maxGkCleanSheetStreak, target: 3, unlocked: maxGkCleanSheetStreak >= 3, unlockedAt: unlockedAt.rachaCero },
+    saqueLargo: { current: gkAssists, target: 1, unlocked: gkAssists >= 1, unlockedAt: unlockedAt.saqueLargo },
+    arqueroLibero: { current: gkAssists, target: 5, unlocked: gkAssists >= 5, unlockedAt: unlockedAt.arqueroLibero },
+    arqueroGoleador: { current: gkGoals, target: 1, unlocked: gkGoals >= 1, unlockedAt: unlockedAt.arqueroGoleador },
+    rogerioCeni: { current: gkGoals, target: 5, unlocked: gkGoals >= 5, unlockedAt: unlockedAt.rogerioCeni },
   };
 }
 
 export function getClosestAchievements(
   statusMap: Record<string, AchievementStatus>,
   limit = 3,
+  isGoalkeeper = false,
 ) {
-  return ACHIEVEMENT_DEFS.filter((def) => !def.hidden)
+  return getActiveAchievementDefs(isGoalkeeper)
+    .filter((def) => !def.hidden)
     .map((def) => {
       const s = statusMap[def.key] ?? { current: 0, target: 1, unlocked: false };
       const pct = s.target > 0 ? Math.min(100, (s.current / s.target) * 100) : 0;
@@ -450,10 +669,11 @@ export function getClosestAchievements(
 
 type AchievementsViewProps = {
   achievements: Record<string, AchievementStatus>;
+  isGoalkeeper?: boolean;
   fmtDate: (d: string) => string;
 };
 
-const CATEGORIES: Array<{ id: "all" | AchievementCategory; label: string }> = [
+const OUTFIELD_CATEGORIES: Array<{ id: "all" | AchievementCategory; label: string }> = [
   { id: "all", label: "Todos" },
   { id: "goles", label: "Goles" },
   { id: "asistencias", label: "Asistencias" },
@@ -462,20 +682,35 @@ const CATEGORIES: Array<{ id: "all" | AchievementCategory; label: string }> = [
   { id: "speciales", label: "Especiales" },
 ];
 
+const GK_CATEGORIES: Array<{ id: "all" | AchievementCategory; label: string }> = [
+  { id: "all", label: "Todos" },
+  { id: "atajadas", label: "Atajadas" },
+  { id: "vallas", label: "Arco en cero" },
+  { id: "pies", label: "Con los pies" },
+  { id: "partidos", label: "Partidos" },
+  { id: "victorias", label: "Victorias" },
+  { id: "speciales", label: "Especiales" },
+];
+
 export default function AchievementsView({
   achievements,
+  isGoalkeeper = false,
   fmtDate,
 }: AchievementsViewProps) {
   const [category, setCategory] = useState<"all" | AchievementCategory>("all");
   const [statusFilter, setStatusFilter] = useState<"all" | "unlocked" | "locked">("all");
 
+  const activeDefs = useMemo(() => getActiveAchievementDefs(isGoalkeeper), [isGoalkeeper]);
+  const categories = isGoalkeeper ? GK_CATEGORIES : OUTFIELD_CATEGORIES;
+  const effectiveCategory = categories.some((c) => c.id === category) ? category : "all";
+
   const stats = useMemo(() => {
-    const total = ACHIEVEMENT_DEFS.length;
+    const total = activeDefs.length;
     let unlocked = 0;
     let epicUnlocked = 0;
     let legendaryUnlocked = 0;
 
-    for (const def of ACHIEVEMENT_DEFS) {
+    for (const def of activeDefs) {
       if (achievements[def.key]?.unlocked) {
         unlocked++;
         if (def.rarity === "epic") epicUnlocked++;
@@ -490,27 +725,29 @@ export default function AchievementsView({
       epicUnlocked,
       legendaryUnlocked,
     };
-  }, [achievements]);
+  }, [achievements, activeDefs]);
 
   const visibleList = useMemo(() => {
-    return ACHIEVEMENT_DEFS.filter((def) => {
-      if (category !== "all" && def.category !== category) return false;
-      const isUnlocked = Boolean(achievements[def.key]?.unlocked);
-      if (statusFilter === "unlocked" && !isUnlocked) return false;
-      if (statusFilter === "locked" && isUnlocked) return false;
-      return true;
-    }).sort((a, b) => {
-      const ua = achievements[a.key]?.unlocked ? 1 : 0;
-      const ub = achievements[b.key]?.unlocked ? 1 : 0;
-      if (ua !== ub) return ub - ua;
-      const ha = a.hidden && !ua ? 1 : 0;
-      const hb = b.hidden && !ub ? 1 : 0;
-      if (ha !== hb) return ha - hb;
-      const pa = (achievements[a.key]?.current ?? 0) / Math.max(1, achievements[a.key]?.target ?? 1);
-      const pb = (achievements[b.key]?.current ?? 0) / Math.max(1, achievements[b.key]?.target ?? 1);
-      return pb - pa;
-    });
-  }, [achievements, category, statusFilter]);
+    return activeDefs
+      .filter((def) => {
+        if (effectiveCategory !== "all" && def.category !== effectiveCategory) return false;
+        const isUnlocked = Boolean(achievements[def.key]?.unlocked);
+        if (statusFilter === "unlocked" && !isUnlocked) return false;
+        if (statusFilter === "locked" && isUnlocked) return false;
+        return true;
+      })
+      .sort((a, b) => {
+        const ua = achievements[a.key]?.unlocked ? 1 : 0;
+        const ub = achievements[b.key]?.unlocked ? 1 : 0;
+        if (ua !== ub) return ub - ua;
+        const ha = a.hidden && !ua ? 1 : 0;
+        const hb = b.hidden && !ub ? 1 : 0;
+        if (ha !== hb) return ha - hb;
+        const pa = (achievements[a.key]?.current ?? 0) / Math.max(1, achievements[a.key]?.target ?? 1);
+        const pb = (achievements[b.key]?.current ?? 0) / Math.max(1, achievements[b.key]?.target ?? 1);
+        return pb - pa;
+      });
+  }, [achievements, activeDefs, effectiveCategory, statusFilter]);
 
   return (
     <div className="space-y-6">
@@ -521,7 +758,9 @@ export default function AchievementsView({
             Vitrina de logros
           </h2>
           <p className="text-sm text-[#8fa196] mt-1">
-            Hitos de tu carrera en cancha, rachas y desafíos ocultos por descubrir.
+            {isGoalkeeper
+              ? "Logros calibrados para arquero: atajadas, arco en cero, juego con los pies y rachas."
+              : "Hitos de tu carrera en cancha, rachas y desafíos ocultos por descubrir."}
           </p>
         </div>
 
@@ -559,7 +798,7 @@ export default function AchievementsView({
               <span className="text-lg font-normal text-[#6f8277]">/ {stats.total}</span>
             </p>
           </div>
-          <div className="flex items-center gap-5 font-mono-num text-xs text-[#8fa196]">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 font-mono-num text-xs text-[#8fa196]">
             <span>
               <strong className="text-emerald-400">{stats.pct.toFixed(0)}%</strong> completado
             </span>
@@ -581,14 +820,14 @@ export default function AchievementsView({
       </div>
 
       {/* Category Filter */}
-      <div className="flex items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar">
-        {CATEGORIES.map((c) => (
+      <div className="flex flex-wrap items-center gap-1.5">
+        {categories.map((c) => (
           <button
             key={c.id}
             type="button"
             onClick={() => setCategory(c.id)}
-            className={`px-3.5 py-2 rounded-xl text-xs font-semibold border transition-colors whitespace-nowrap ${
-              category === c.id
+            className={`px-3 sm:px-3.5 py-2 rounded-xl text-xs font-semibold border transition-colors whitespace-nowrap cursor-pointer ${
+              effectiveCategory === c.id
                 ? "bg-emerald-500 text-black border-emerald-500"
                 : "bg-[#0e1511] text-[#9eb0a5] border-white/[0.08] hover:text-white hover:border-white/20"
             }`}

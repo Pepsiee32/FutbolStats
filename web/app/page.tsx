@@ -29,8 +29,8 @@ import StatsView from "./components/StatsView";
 import HistoryView from "./components/HistoryView";
 import RivalsSection from "./components/RivalsSection";
 import AchievementsView, {
-  ACHIEVEMENT_DEFS,
   computeAchievements,
+  getActiveAchievementDefs,
   type AchievementDef,
 } from "./components/AchievementsView";
 import FriendsPanel from "./components/FriendsPanel";
@@ -377,11 +377,18 @@ export default function HomePage() {
     });
   }, [items, statsFilter, seasonFilter]);
 
+  const isGoalkeeperProfile = profilePrefs.defaultPosition === "gk";
+
+  const activeAchievementDefs = useMemo(
+    () => getActiveAchievementDefs(isGoalkeeperProfile),
+    [isGoalkeeperProfile],
+  );
+
   const achievements = useMemo(() => computeAchievements(items), [items]);
 
   const unlockedCount = useMemo(
-    () => ACHIEVEMENT_DEFS.filter((d) => achievements[d.key]?.unlocked).length,
-    [achievements],
+    () => activeAchievementDefs.filter((d) => achievements[d.key]?.unlocked).length,
+    [achievements, activeAchievementDefs],
   );
 
   const triggerConfetti = useCallback(async () => {
@@ -451,7 +458,7 @@ export default function HomePage() {
 
       // Check newly unlocked achievements
       const nextAch = computeAchievements(nextItems);
-      const newlyUnlocked = ACHIEVEMENT_DEFS.filter(
+      const newlyUnlocked = activeAchievementDefs.filter(
         (def) => !prevAch[def.key]?.unlocked && nextAch[def.key]?.unlocked,
       );
       if (newlyUnlocked.length > 0) {
@@ -653,7 +660,7 @@ export default function HomePage() {
                 </span>
                 {item.id === "logros" && (
                   <span className="font-mono-num text-xs text-[#6f8277]">
-                    {unlockedCount}/{ACHIEVEMENT_DEFS.length}
+                    {unlockedCount}/{activeAchievementDefs.length}
                   </span>
                 )}
               </button>
@@ -747,7 +754,7 @@ export default function HomePage() {
 
       {/* Main Content Shell */}
       <div className="lg:pl-60 min-h-screen flex flex-col">
-        <main className="flex-1 w-full max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 sm:pt-8 pb-24 lg:pb-12">
+        <main className="flex-1 w-full max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pt-5 sm:pt-8 pb-28 lg:pb-12">
           {loadingMatches ? (
             <div className="surface-card rounded-2xl p-10 text-center">
               <p className="text-sm text-[#8fa196]">Cargando tus partidos...</p>
@@ -877,7 +884,11 @@ export default function HomePage() {
               )}
 
               {tab === "logros" && (
-                <AchievementsView achievements={achievements} fmtDate={fmtMatchDate} />
+                <AchievementsView
+                  achievements={achievements}
+                  isGoalkeeper={isGoalkeeperProfile}
+                  fmtDate={fmtMatchDate}
+                />
               )}
 
               {tab === "amigos" && (
@@ -897,7 +908,7 @@ export default function HomePage() {
                   items={items}
                   knownRivals={knownRivals}
                   unlockedAchievements={unlockedCount}
-                  totalAchievements={ACHIEVEMENT_DEFS.length}
+                  totalAchievements={activeAchievementDefs.length}
                   onSavePrefs={handleSaveProfilePrefs}
                   onOpenFeedback={() => setFeedbackOpen(true)}
                   onLogout={handleLogout}
@@ -1003,7 +1014,7 @@ export default function HomePage() {
       {toast && (
         <div
           role="status"
-          className={`fixed top-5 right-5 z-50 max-w-sm px-4 py-3 rounded-xl border text-sm font-medium shadow-xl ${
+          className={`fixed top-16 lg:top-5 left-4 right-4 sm:left-auto sm:right-5 z-50 sm:max-w-sm px-4 py-3 rounded-xl border text-sm font-medium shadow-xl ${
             toast.type === "error"
               ? "bg-[#1c0f10] border-red-500/40 text-red-200"
               : toast.type === "success"

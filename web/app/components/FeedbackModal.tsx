@@ -50,7 +50,7 @@ export default function FeedbackModal({ open, onClose, onSubmit }: FeedbackModal
       }}
     >
       <div
-        className="w-full max-w-md surface-card rounded-2xl p-6 space-y-5"
+        className="w-full max-w-md surface-card rounded-2xl p-5 sm:p-6 max-h-[90dvh] overflow-y-auto space-y-5"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between">
@@ -109,19 +109,19 @@ export default function FeedbackModal({ open, onClose, onSubmit }: FeedbackModal
             style={{ fontSize: "16px" }}
           />
 
-          <div className="flex justify-end gap-2">
+          <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2">
             <button
               type="button"
               disabled={sending}
               onClick={onClose}
-              className="h-10 px-4 rounded-xl bg-white/5 text-xs font-semibold text-[#c7d3cc]"
+              className="w-full sm:w-auto h-11 px-4 rounded-xl bg-white/5 text-xs font-semibold text-[#c7d3cc]"
             >
               Cancelar
             </button>
             <button
               type="submit"
               disabled={sending || !message.trim()}
-              className="h-10 px-5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-black text-xs font-semibold disabled:opacity-50"
+              className="w-full sm:w-auto h-11 px-5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-black text-xs font-semibold disabled:opacity-50"
             >
               {sending ? "Enviando..." : "Enviar"}
             </button>

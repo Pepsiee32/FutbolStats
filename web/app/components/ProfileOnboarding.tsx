@@ -100,20 +100,20 @@ export default function ProfileOnboarding({
     <div className="min-h-screen text-[#f4f8f5] flex items-center justify-center px-4 py-8">
       <div className="w-full max-w-xl space-y-5">
         {/* Top brand bar */}
-        <div className="flex items-center justify-between gap-4">
-          <div>
+        <div className="flex items-center justify-between gap-3">
+          <div className="min-w-0">
             <p className="font-display text-3xl font-bold tracking-tight text-white">
               Fut<span className="text-emerald-400">Stats</span>
             </p>
-            <p className="text-xs text-[#8fa196] truncate max-w-[240px] sm:max-w-xs">{email}</p>
+            <p className="text-xs text-[#8fa196] truncate">{email}</p>
           </div>
           <button
             type="button"
             onClick={() => void onLogout()}
-            className="h-9 px-3 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.08] text-xs font-semibold text-[#c7d3cc] hover:text-white inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+            className="h-9 px-3 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.08] text-xs font-semibold text-[#c7d3cc] hover:text-white inline-flex items-center gap-1.5 transition-colors shrink-0 whitespace-nowrap cursor-pointer"
           >
             <IconLogOut size={14} />
-            <span>Cerrar sesión</span>
+            <span>Salir</span>
           </button>
         </div>
 

@@ -181,44 +181,44 @@ export default function DashboardOverview({
           {/* Card 1: Unified KPI Strip + Recent Form Footer */}
           <section className="surface-card rounded-2xl overflow-hidden">
             <div className="grid grid-cols-2 lg:grid-cols-4">
-              <div className="p-4 sm:p-6 border-b border-r border-white/[0.08] lg:border-b-0">
+              <div className="p-3.5 sm:p-6 border-b border-r border-white/[0.08] lg:border-b-0 min-w-0">
                 <p className="text-xs font-medium text-[#8fa196]">Partidos</p>
                 <p className="font-mono-num text-2xl sm:text-4xl font-bold text-white mt-1.5 sm:mt-2">
                   {summary.played}
                 </p>
-                <p className="font-mono-num text-xs text-[#7c8f84] mt-1">
+                <p className="font-mono-num text-[11px] sm:text-xs text-[#7c8f84] mt-1">
                   {summary.wins}V · {summary.draws}E · {summary.losses}D
                 </p>
               </div>
 
-              <div className="p-4 sm:p-6 border-b border-white/[0.08] lg:border-b-0 lg:border-r">
+              <div className="p-3.5 sm:p-6 border-b border-white/[0.08] lg:border-b-0 lg:border-r min-w-0">
                 <p className="text-xs font-medium text-[#8fa196]">Efectividad</p>
                 <p className="font-mono-num text-2xl sm:text-4xl font-bold text-emerald-400 mt-1.5 sm:mt-2">
                   {summary.winRate.toFixed(0)}%
                 </p>
-                <p className="text-xs text-[#7c8f84] mt-1">
+                <p className="text-[11px] sm:text-xs text-[#7c8f84] mt-1">
                   {summary.streak > 0
                     ? `Racha: ${summary.streak} ${summary.streak === 1 ? "victoria" : "victorias"}`
                     : "Sin racha activa"}
                 </p>
               </div>
 
-              <div className="p-4 sm:p-6 border-r border-white/[0.08]">
+              <div className="p-3.5 sm:p-6 border-r border-white/[0.08] min-w-0">
                 <p className="text-xs font-medium text-[#8fa196]">Goles</p>
                 <p className="font-mono-num text-2xl sm:text-4xl font-bold text-white mt-1.5 sm:mt-2">
                   {summary.goals}
                 </p>
-                <p className="font-mono-num text-xs text-[#7c8f84] mt-1">
+                <p className="font-mono-num text-[11px] sm:text-xs text-[#7c8f84] mt-1">
                   {summary.avgGoals.toFixed(2)} por partido
                 </p>
               </div>
 
-              <div className="p-4 sm:p-6">
+              <div className="p-3.5 sm:p-6 min-w-0">
                 <p className="text-xs font-medium text-[#8fa196]">Asistencias</p>
                 <p className="font-mono-num text-2xl sm:text-4xl font-bold text-white mt-1.5 sm:mt-2">
                   {summary.assists}
                 </p>
-                <p className="font-mono-num text-xs text-[#7c8f84] mt-1">
+                <p className="font-mono-num text-[11px] sm:text-xs text-[#7c8f84] mt-1">
                   {summary.avgAssists.toFixed(2)}/PJ
                   {summary.mvps > 0 ? ` · ${summary.mvps} MVP` : ""}
                 </p>
@@ -282,7 +282,7 @@ export default function DashboardOverview({
 
           {/* Card 2: Recent Matches (compact top 3) */}
           <section className="surface-card rounded-2xl overflow-hidden">
-            <div className="px-5 sm:px-6 py-4 flex items-center justify-between border-b border-white/[0.08]">
+            <div className="px-4 sm:px-6 py-4 flex items-center justify-between border-b border-white/[0.08]">
               <h3 className="text-sm font-semibold text-white">Últimos partidos</h3>
               <button
                 type="button"
@@ -324,7 +324,7 @@ export default function DashboardOverview({
                   return (
                     <li
                       key={m.id}
-                      className="px-5 sm:px-6 py-4 flex items-center justify-between gap-4 hover:bg-white/[0.02] transition-colors"
+                      className="px-4 sm:px-6 py-3.5 sm:py-4 flex items-start sm:items-center justify-between gap-3 sm:gap-4 hover:bg-white/[0.02] transition-colors"
                     >
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center gap-2 min-w-0">

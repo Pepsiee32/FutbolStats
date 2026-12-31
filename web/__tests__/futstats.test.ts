@@ -15,7 +15,11 @@ import {
   validateMatchConsistency,
   validatePasswordStrength,
 } from "../utils/stats";
-import { ACHIEVEMENT_DEFS, computeAchievements } from "../app/components/AchievementsView";
+import {
+  ACHIEVEMENT_DEFS,
+  computeAchievements,
+  getActiveAchievementDefs,
+} from "../app/components/AchievementsView";
 
 function makeMatch(overrides: Partial<Match> & { id: string; date: string }): Match {
   return {
@@ -156,7 +160,14 @@ describe("stats & achievements calculations", () => {
     ];
 
     const status = computeAchievements(matches);
-    assert.equal(ACHIEVEMENT_DEFS.length, 26);
+    const outfieldDefs = getActiveAchievementDefs(false);
+    const gkDefs = getActiveAchievementDefs(true);
+    assert.equal(outfieldDefs.length, 26);
+    assert.equal(gkDefs.length, 26);
+    assert.equal(ACHIEVEMENT_DEFS.length, 39);
+    assert.equal(gkDefs.some((d) => d.key === "messi91"), false);
+    assert.equal(gkDefs.some((d) => d.key === "dibuMode"), true);
+    assert.equal(outfieldDefs.some((d) => d.key === "dibuMode"), false);
     assert.equal(status.debut.unlocked, true);
     assert.equal(status.hatTrick.unlocked, true);
     assert.equal(status.poker.unlocked, true);
@@ -169,5 +180,35 @@ describe("stats & achievements calculations", () => {
     assert.equal(status.invencible.unlocked, true);
     assert.equal(status.campeonDelMundoPlm.unlocked, true);
     assert.equal(status.muro.unlocked, false);
+  });
+
+  it("tracks and unlocks calibrated goalkeeper achievements", () => {
+    const matches: Match[] = [
+      makeMatch({ id: "gk-1", date: "2026-02-01", position: "gk", saves: 10, goals: 0, assists: 1, goalsScored: 2, goalsConceded: 0, result: 1 }),
+      makeMatch({ id: "gk-2", date: "2026-02-05", position: "gk", saves: 9, goals: 1, assists: 0, goalsScored: 3, goalsConceded: 0, result: 1 }),
+      makeMatch({ id: "gk-3", date: "2026-02-10", position: "gk", saves: 7, goals: 0, assists: 0, goalsScored: 1, goalsConceded: 0, result: 1 }),
+    ];
+
+    const status = computeAchievements(matches);
+    assert.equal(status.guantesPuestos.unlocked, true);
+    assert.equal(status.guantesPuestos.unlockedAt, "2026-02-01");
+    assert.equal(status.manosSeguras.unlocked, true);
+    assert.equal(status.manosSeguras.current, 26);
+    assert.equal(status.nocheImposible.unlocked, true);
+    assert.equal(status.nocheImposible.current, 10);
+    assert.equal(status.primerCero.unlocked, true);
+    assert.equal(status.arcoCerrado.unlocked, true);
+    assert.equal(status.arcoCerrado.unlockedAt, "2026-02-10");
+    assert.equal(status.rachaCero.unlocked, true);
+    assert.equal(status.rachaCero.unlockedAt, "2026-02-10");
+    assert.equal(status.saqueLargo.unlocked, true);
+    assert.equal(status.saqueLargo.unlockedAt, "2026-02-01");
+    assert.equal(status.arqueroGoleador.unlocked, true);
+    assert.equal(status.arqueroGoleador.unlockedAt, "2026-02-05");
+    assert.equal(status.arqueroLibero.unlocked, false);
+    assert.equal(status.rogerioCeni.unlocked, false);
+    assert.equal(status.muralla.unlocked, false);
+    assert.equal(status.leyendaArco.unlocked, false);
+    assert.equal(status.dibuMode.unlocked, false);
   });
 });

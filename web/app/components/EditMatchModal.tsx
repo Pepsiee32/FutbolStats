@@ -145,7 +145,7 @@ export default function EditMatchModal({
       }}
     >
       <div
-        className="w-full max-w-lg surface-card rounded-2xl p-4 sm:p-6 my-4 sm:my-8 max-h-[90vh] overflow-y-auto space-y-5"
+        className="w-full max-w-lg surface-card rounded-2xl p-4 sm:p-6 my-4 sm:my-8 max-h-[90dvh] overflow-y-auto space-y-5"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between">
@@ -165,7 +165,7 @@ export default function EditMatchModal({
 
         <form onSubmit={handleSubmit} className="space-y-5">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
+            <div className="min-w-0">
               <label className="block text-xs font-semibold text-[#8fa196] mb-1.5">Fecha</label>
               <input
                 type="date"
@@ -173,11 +173,11 @@ export default function EditMatchModal({
                 max={todayLocalIso()}
                 required
                 onChange={(e) => setDate(e.target.value)}
-                className="w-full h-11 bg-[#111a15] border border-white/[0.08] rounded-xl px-3 text-sm text-white outline-none focus:border-emerald-500"
+                className="w-full min-w-0 max-w-full h-11 bg-[#111a15] border border-white/[0.08] rounded-xl px-3 text-sm text-white outline-none focus:border-emerald-500"
                 style={{ fontSize: "16px" }}
               />
             </div>
-            <div>
+            <div className="min-w-0">
               <label className="block text-xs font-semibold text-[#8fa196] mb-1.5">Rival</label>
               <input
                 type="text"
@@ -185,7 +185,7 @@ export default function EditMatchModal({
                 maxLength={50}
                 required
                 onChange={(e) => setOpponent(e.target.value)}
-                className="w-full h-11 bg-[#111a15] border border-white/[0.08] rounded-xl px-3 text-sm text-white outline-none focus:border-emerald-500"
+                className="w-full min-w-0 h-11 bg-[#111a15] border border-white/[0.08] rounded-xl px-3 text-sm text-white outline-none focus:border-emerald-500"
                 style={{ fontSize: "16px" }}
               />
             </div>
@@ -389,19 +389,19 @@ export default function EditMatchModal({
             />
           </div>
 
-          <div className="flex items-center justify-end gap-2 pt-2">
+          <div className="flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2 pt-2">
             <button
               type="button"
               disabled={saving}
               onClick={onClose}
-              className="h-11 px-4 rounded-xl bg-white/5 text-xs font-semibold text-[#c7d3cc] hover:text-white disabled:opacity-40"
+              className="w-full sm:w-auto h-11 px-4 rounded-xl bg-white/5 text-xs font-semibold text-[#c7d3cc] hover:text-white disabled:opacity-40"
             >
               Cancelar
             </button>
             <button
               type="submit"
               disabled={saving}
-              className="h-11 px-5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-black text-xs font-semibold disabled:opacity-50"
+              className="w-full sm:w-auto h-11 px-5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-black text-xs font-semibold disabled:opacity-50"
             >
               {saving ? "Guardando..." : "Guardar cambios"}
             </button>

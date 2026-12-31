@@ -444,9 +444,9 @@ export default function FriendsPanel({
                 {incoming.map((row) => (
                   <li
                     key={row.friendship_id}
-                    className="px-5 py-3.5 flex items-center justify-between gap-3"
+                    className="px-4 sm:px-5 py-3.5 flex flex-wrap items-center justify-between gap-2.5"
                   >
-                    <span className="text-sm font-semibold text-white truncate">
+                    <span className="text-sm font-semibold text-white truncate min-w-0">
                       {row.display_name}
                     </span>
                     <div className="flex items-center gap-2 shrink-0">
@@ -569,16 +569,16 @@ export default function FriendsPanel({
               </p>
             </div>
           ) : (
-            <div className="surface-card rounded-2xl p-5 sm:p-7 space-y-6">
+            <div className="surface-card rounded-2xl p-4 sm:p-7 space-y-6">
               {/* Header & Filters */}
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-white/[0.08]">
-                <div>
+                <div className="min-w-0">
                   <p className="text-xs font-medium text-[#8fa196]">Comparativa mano a mano</p>
-                  <h3 className="font-display text-3xl font-bold text-white mt-0.5 flex flex-wrap items-baseline gap-x-1.5">
+                  <h3 className="font-display text-2xl sm:text-3xl font-bold text-white mt-0.5 flex flex-wrap items-baseline gap-x-1.5">
                     <span>
                       {myCompareLabel}
                       {myJersey && (
-                        <span className="font-mono-num text-xl text-[#a3b8ab] ml-1.5">
+                        <span className="font-mono-num text-lg sm:text-xl text-[#a3b8ab] ml-1">
                           {myJersey}
                         </span>
                       )}
@@ -587,7 +587,7 @@ export default function FriendsPanel({
                     <span className="text-emerald-400">
                       {selected.display_name}
                       {friendJersey && (
-                        <span className="font-mono-num text-xl text-emerald-300/80 ml-1.5">
+                        <span className="font-mono-num text-lg sm:text-xl text-emerald-300/80 ml-1">
                           {friendJersey}
                         </span>
                       )}
@@ -651,22 +651,22 @@ export default function FriendsPanel({
               {!comparing && mine && theirs && (
                 <>
                   {/* Top V-E-D Scoreboard */}
-                  <div className="grid grid-cols-2 gap-4 pb-6 border-b border-white/[0.08]">
-                    <div>
+                  <div className="grid grid-cols-2 gap-3 sm:gap-4 pb-5 sm:pb-6 border-b border-white/[0.08]">
+                    <div className="min-w-0">
                       <p className="text-xs font-semibold text-[#8fa196] truncate">
                         {myCompareLabel}
                         {myJersey && (
                           <span className="font-mono-num text-[#6f8277] ml-1">{myJersey}</span>
                         )}
                       </p>
-                      <p className="font-mono-num text-3xl font-bold text-white mt-1">
+                      <p className="font-mono-num text-2xl sm:text-3xl font-bold text-white mt-1">
                         {mine.win_rate.toFixed(0)}%
                       </p>
-                      <p className="font-mono-num text-xs text-[#7c8f84] mt-0.5">
+                      <p className="font-mono-num text-[11px] sm:text-xs text-[#7c8f84] mt-0.5">
                         {mine.wins}V · {mine.draws}E · {mine.losses}D ({mine.played} PJ)
                       </p>
                     </div>
-                    <div className="text-right">
+                    <div className="text-right min-w-0">
                       <p className="text-xs font-semibold text-[#8fa196] truncate">
                         {selected.display_name}
                         {friendJersey && (
@@ -675,10 +675,10 @@ export default function FriendsPanel({
                           </span>
                         )}
                       </p>
-                      <p className="font-mono-num text-3xl font-bold text-white mt-1">
+                      <p className="font-mono-num text-2xl sm:text-3xl font-bold text-white mt-1">
                         {theirs.win_rate.toFixed(0)}%
                       </p>
-                      <p className="font-mono-num text-xs text-[#7c8f84] mt-0.5">
+                      <p className="font-mono-num text-[11px] sm:text-xs text-[#7c8f84] mt-0.5">
                         {theirs.wins}V · {theirs.draws}E · {theirs.losses}D ({theirs.played} PJ)
                       </p>
                     </div>
@@ -695,20 +695,20 @@ export default function FriendsPanel({
 
                       return (
                         <div key={m.label} className="space-y-1.5">
-                          <div className="grid grid-cols-[1fr_auto_1fr] items-baseline gap-3">
+                          <div className="grid grid-cols-[auto_1fr_auto] items-baseline gap-2 sm:gap-3">
                             <span
-                              className={`font-mono-num text-sm font-bold ${
+                              className={`font-mono-num text-xs sm:text-sm font-bold whitespace-nowrap ${
                                 mineAhead ? "text-emerald-400" : "text-white"
                               }`}
                             >
                               {m.mine.toFixed(m.digits)}
                               {m.suffix}
                             </span>
-                            <span className="text-xs font-medium text-[#8fa196] text-center">
+                            <span className="text-[11px] sm:text-xs font-medium text-[#8fa196] text-center leading-tight">
                               {m.label}
                             </span>
                             <span
-                              className={`font-mono-num text-sm font-bold text-right ${
+                              className={`font-mono-num text-xs sm:text-sm font-bold text-right whitespace-nowrap ${
                                 theirsAhead ? "text-emerald-400" : "text-white"
                               }`}
                             >

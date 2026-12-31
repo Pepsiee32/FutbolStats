@@ -212,13 +212,24 @@ export default function ProfileView({
 
   return (
     <div className="space-y-6">
-      <div>
-        <h2 className="font-display text-3xl sm:text-4xl font-bold tracking-tight text-white">
-          Mi Perfil
-        </h2>
-        <p className="text-sm text-[#a3b8ab] mt-1">
-          Configurá tu ficha de jugador y los valores predefinidos al registrar cada partido.
-        </p>
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <h2 className="font-display text-3xl sm:text-4xl font-bold tracking-tight text-white">
+            Mi Perfil
+          </h2>
+          <p className="text-sm text-[#a3b8ab] mt-1">
+            Configurá tu ficha de jugador y los valores predefinidos al registrar cada partido.
+          </p>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => void onLogout()}
+          className="h-10 px-3.5 rounded-xl bg-white/[0.05] hover:bg-red-500/15 border border-white/[0.08] hover:border-red-500/30 text-xs font-semibold text-[#c7d3cc] hover:text-red-300 inline-flex items-center gap-1.5 transition-colors shrink-0 cursor-pointer"
+        >
+          <IconLogOut size={15} />
+          <span>Salir</span>
+        </button>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
