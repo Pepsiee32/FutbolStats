@@ -30,10 +30,16 @@ export default function ConfirmDialog({
 }: ConfirmDialogProps) {
   const [typed, setTyped] = useState("");
 
+  function handleCancel() {
+    setTyped("");
+    onCancel();
+  }
+
   useEffect(() => {
     if (!open) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape" && !busy) {
+        setTyped("");
         onCancel();
       }
     };
@@ -54,7 +60,7 @@ export default function ConfirmDialog({
       aria-labelledby="confirm-dialog-title"
       className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
       onClick={() => {
-        if (!busy) onCancel();
+        if (!busy) handleCancel();
       }}
     >
       <div
@@ -83,8 +89,8 @@ export default function ConfirmDialog({
             type="button"
             disabled={busy}
             aria-label="Cerrar"
-            onClick={onCancel}
-            className="w-9 h-9 rounded-xl bg-white/5 text-[#9eb0a5] hover:text-white flex items-center justify-center shrink-0 disabled:opacity-40"
+            onClick={handleCancel}
+            className="w-10 h-10 rounded-xl bg-white/5 text-[#9eb0a5] hover:text-white flex items-center justify-center shrink-0 disabled:opacity-40"
           >
             <IconX size={17} />
           </button>
@@ -112,7 +118,7 @@ export default function ConfirmDialog({
           <button
             type="button"
             disabled={busy}
-            onClick={onCancel}
+            onClick={handleCancel}
             className="w-full sm:w-auto h-11 px-4 rounded-xl bg-white/5 hover:bg-white/10 text-xs font-semibold text-[#c7d3cc] hover:text-white transition-colors disabled:opacity-40"
           >
             {cancelLabel}
@@ -120,7 +126,10 @@ export default function ConfirmDialog({
           <button
             type="button"
             disabled={!canConfirm}
-            onClick={() => void onConfirm()}
+            onClick={() => {
+              setTyped("");
+              void onConfirm();
+            }}
             className={`w-full sm:w-auto h-11 px-5 rounded-xl text-xs font-semibold transition-colors disabled:opacity-40 cursor-pointer ${
               variant === "danger"
                 ? "bg-red-500 hover:bg-red-400 text-black"

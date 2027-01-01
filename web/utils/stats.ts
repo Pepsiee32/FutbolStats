@@ -11,37 +11,44 @@ export type MatchValidationInput = {
   todayYmd?: string;
 };
 
+export type MatchValidationField = "date" | "opponent" | "score";
+
 export function validateMatchConsistency(
   input: MatchValidationInput,
-): { ok: true } | { ok: false; error: string } {
-  const opponent = input.opponent.trim();
-  if (!opponent) {
-    return { ok: false, error: "Ingresá el nombre del rival" };
-  }
-  if (opponent.length > 50) {
-    return { ok: false, error: "El nombre del rival no puede exceder 50 caracteres" };
-  }
-
+): { ok: true } | { ok: false; field: MatchValidationField; error: string } {
   const datePart = extractDatePart(input.date);
   const today = input.todayYmd ?? todayLocalIso();
   if (!datePart) {
-    return { ok: false, error: "Ingresá una fecha válida" };
+    return { ok: false, field: "date", error: "Falta completar el campo Fecha" };
   }
   if (datePart > today) {
-    return { ok: false, error: "No podés registrar partidos con fecha futura" };
+    return { ok: false, field: "date", error: "No podés registrar partidos con fecha futura" };
+  }
+
+  const opponent = input.opponent.trim();
+  if (!opponent) {
+    return { ok: false, field: "opponent", error: "Falta completar el campo Rival" };
+  }
+  if (opponent.length > 50) {
+    return {
+      ok: false,
+      field: "opponent",
+      error: "El nombre del rival no puede exceder 50 caracteres",
+    };
   }
 
   if (input.goalsScored < 0 || input.goalsScored > 99 || input.goalsConceded < 0 || input.goalsConceded > 99) {
-    return { ok: false, error: "El marcador debe estar entre 0 y 99" };
+    return { ok: false, field: "score", error: "El marcador debe estar entre 0 y 99" };
   }
 
   if (input.goals < 0 || input.goals > 50 || input.assists < 0 || input.assists > 50) {
-    return { ok: false, error: "Los goles y asistencias deben estar entre 0 y 50" };
+    return { ok: false, field: "score", error: "Los goles y asistencias deben estar entre 0 y 50" };
   }
 
   if (input.goals > input.goalsScored) {
     return {
       ok: false,
+      field: "score",
       error: "Tus goles no pueden superar los goles totales de tu equipo",
     };
   }
@@ -49,6 +56,7 @@ export function validateMatchConsistency(
   if (input.goals + input.assists > input.goalsScored) {
     return {
       ok: false,
+      field: "score",
       error: "La suma de tus goles y asistencias no puede superar los goles de tu equipo",
     };
   }

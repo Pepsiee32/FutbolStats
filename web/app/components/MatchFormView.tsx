@@ -1,13 +1,14 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import {
   positionLabel,
   type MatchType,
   type PlayerPosition,
 } from "@/services/matches";
+import { validateMatchConsistency, type MatchValidationField } from "@/utils/stats";
 import MatchPositionVenueFields from "./MatchPositionVenueFields";
-import { IconStar } from "./Icons";
+import { IconAlertTriangle, IconStar } from "./Icons";
 
 type MatchFormViewProps = {
   date: string;
@@ -43,6 +44,7 @@ type MatchFormViewProps = {
   onSubmit: (e: React.FormEvent) => void;
   onFocusChange: (focused: boolean) => void;
   onToastInfo: (msg: string) => void;
+  onToastError: (msg: string) => void;
   ratingColor: (score: number) => string;
   fmtDate: (iso: string) => string;
 };
@@ -87,10 +89,49 @@ export default function MatchFormView({
   onSubmit,
   onFocusChange,
   onToastInfo,
+  onToastError,
   ratingColor,
   fmtDate,
 }: MatchFormViewProps) {
   const [rivalMenuOpen, setRivalMenuOpen] = useState(false);
+  const [validationError, setValidationError] = useState<{
+    field: MatchValidationField;
+    message: string;
+  } | null>(null);
+  const dateInputRef = useRef<HTMLInputElement>(null);
+  const opponentInputRef = useRef<HTMLInputElement>(null);
+
+  function handleFormSubmit(e: React.FormEvent) {
+    const check = validateMatchConsistency({
+      date,
+      opponent,
+      goalsScored,
+      goalsConceded,
+      goals,
+      assists,
+    });
+
+    if (!check.ok) {
+      e.preventDefault();
+      setValidationError({ field: check.field, message: check.error });
+      onToastError(check.error);
+
+      const targetRef =
+        check.field === "date"
+          ? dateInputRef.current
+          : check.field === "opponent"
+            ? opponentInputRef.current
+            : null;
+      if (targetRef) {
+        targetRef.scrollIntoView({ behavior: "smooth", block: "center" });
+        targetRef.focus({ preventScroll: true });
+      }
+      return;
+    }
+
+    setValidationError(null);
+    onSubmit(e);
+  }
 
   function handleTeamGoalsDelta(delta: number) {
     const nextTeam = Math.max(0, Math.min(99, goalsScored + delta));
@@ -146,44 +187,69 @@ export default function MatchFormView({
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* Form Column */}
         <form
-          onSubmit={onSubmit}
+          noValidate
+          onSubmit={handleFormSubmit}
           className="lg:col-span-7 surface-card rounded-2xl p-4 sm:p-7 space-y-6 min-w-0"
         >
           {/* Fecha y Rival */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div className="min-w-0">
-              <label className="block text-xs font-semibold text-[#8fa196] mb-2">
-                Fecha
+              <label htmlFor="match-date" className="block text-xs font-semibold text-[#8fa196] mb-2">
+                Fecha <span className="text-emerald-400/80">*</span>
               </label>
-              <input
-                type="date"
-                value={date}
-                max={maxDate}
-                required
-                onChange={(e) => onDateChange(e.target.value)}
-                onFocus={() => onFocusChange(true)}
-                onBlur={() => onFocusChange(false)}
-                className="w-full min-w-0 max-w-full h-11 bg-[#111a15] border border-white/[0.08] rounded-xl px-3.5 text-sm text-white outline-none focus:border-emerald-500 transition-colors"
-                style={{ fontSize: "16px" }}
-              />
+              <div
+                className={`w-full min-w-0 max-w-full overflow-hidden rounded-xl bg-[#111a15] border transition-colors focus-within:border-emerald-500 ${
+                  validationError?.field === "date"
+                    ? "border-red-500/80 bg-red-500/[0.06]"
+                    : "border-white/[0.08]"
+                }`}
+              >
+                <input
+                  id="match-date"
+                  ref={dateInputRef}
+                  type="date"
+                  value={date}
+                  max={maxDate}
+                  aria-invalid={validationError?.field === "date"}
+                  onChange={(e) => {
+                    onDateChange(e.target.value);
+                    if (validationError?.field === "date") setValidationError(null);
+                  }}
+                  onFocus={() => onFocusChange(true)}
+                  onBlur={() => onFocusChange(false)}
+                  className="w-full min-w-0 max-w-full h-11 bg-transparent border-0 px-3.5 text-sm text-white outline-none appearance-none"
+                  style={{ fontSize: "16px" }}
+                />
+              </div>
+              {validationError?.field === "date" && (
+                <p role="alert" className="text-xs text-red-300 mt-1.5">
+                  {validationError.message}
+                </p>
+              )}
             </div>
 
-            <div className="relative">
-              <label className="block text-xs font-semibold text-[#8fa196] mb-2">
-                Rival
+            <div className="relative min-w-0">
+              <label
+                htmlFor="match-opponent"
+                className="block text-xs font-semibold text-[#8fa196] mb-2"
+              >
+                Rival <span className="text-emerald-400/80">*</span>
               </label>
               <div className="flex gap-2">
                 <input
+                  id="match-opponent"
+                  ref={opponentInputRef}
                   type="text"
                   placeholder="Nombre del rival o grupo"
                   value={opponent}
                   autoComplete="off"
                   maxLength={50}
-                  required
+                  aria-invalid={validationError?.field === "opponent"}
                   onChange={(e) => {
                     if (e.target.value.length <= 50) {
                       onOpponentChange(e.target.value);
                       setRivalMenuOpen(true);
+                      if (validationError?.field === "opponent") setValidationError(null);
                     } else {
                       onToastInfo("El nombre del rival no puede exceder 50 caracteres");
                     }
@@ -196,7 +262,11 @@ export default function MatchFormView({
                     onFocusChange(false);
                     setTimeout(() => setRivalMenuOpen(false), 150);
                   }}
-                  className="flex-1 min-w-0 h-11 bg-[#111a15] border border-white/[0.08] rounded-xl px-3.5 text-sm text-white outline-none focus:border-emerald-500 transition-colors"
+                  className={`flex-1 min-w-0 h-11 bg-[#111a15] border rounded-xl px-3.5 text-sm text-white outline-none focus:border-emerald-500 transition-colors ${
+                    validationError?.field === "opponent"
+                      ? "border-red-500/80 bg-red-500/[0.06]"
+                      : "border-white/[0.08]"
+                  }`}
                   style={{ fontSize: "16px" }}
                 />
                 {knownRivals.length > 0 && (
@@ -213,6 +283,11 @@ export default function MatchFormView({
                   </button>
                 )}
               </div>
+              {validationError?.field === "opponent" && (
+                <p role="alert" className="text-xs text-red-300 mt-1.5">
+                  {validationError.message}
+                </p>
+              )}
 
               {rivalMenuOpen && knownRivals.length > 0 && (
                 <ul className="absolute left-0 right-0 z-30 mt-1.5 max-h-48 overflow-y-auto rounded-xl bg-[#0e1511] border border-white/15 shadow-xl">
@@ -230,6 +305,7 @@ export default function MatchFormView({
                             e.preventDefault();
                             onOpponentChange(r);
                             setRivalMenuOpen(false);
+                            if (validationError?.field === "opponent") setValidationError(null);
                           }}
                         >
                           {r}
@@ -519,6 +595,16 @@ export default function MatchFormView({
             />
           </div>
 
+          {validationError && (
+            <div
+              role="alert"
+              className="rounded-xl px-3.5 py-3 bg-red-500/12 border border-red-500/40 text-xs text-red-200 flex items-center gap-2.5"
+            >
+              <IconAlertTriangle size={16} className="text-red-400 shrink-0" />
+              <span>{validationError.message}</span>
+            </div>
+          )}
+
           <button
             type="submit"
             disabled={saving}
@@ -597,7 +683,10 @@ export default function MatchFormView({
                   <button
                     key={r}
                     type="button"
-                    onClick={() => onOpponentChange(r)}
+                    onClick={() => {
+                      onOpponentChange(r);
+                      if (validationError?.field === "opponent") setValidationError(null);
+                    }}
                     className={`px-3 py-2 rounded-xl text-xs font-semibold border transition-colors ${
                       opponent.trim().toLowerCase() === r.toLowerCase()
                         ? "bg-emerald-500/15 border-emerald-500/60 text-emerald-300"

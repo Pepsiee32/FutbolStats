@@ -58,12 +58,18 @@ type LocalMatchExtras = {
   saves?: number | null;
 };
 
-const LOCAL_EXTRAS_KEY = "futstats:matchExtras:v1";
+const LEGACY_LOCAL_EXTRAS_KEY = "futstats:matchExtras:v1";
 
-function readLocalExtrasMap(): Record<string, LocalMatchExtras> {
+function localExtrasKey(userId: string) {
+  return `futstats:matchExtras:v2:${userId}`;
+}
+
+function readLocalExtrasMap(userId: string): Record<string, LocalMatchExtras> {
   if (typeof window === "undefined") return {};
   try {
-    const raw = window.localStorage.getItem(LOCAL_EXTRAS_KEY);
+    const raw =
+      window.localStorage.getItem(localExtrasKey(userId)) ??
+      window.localStorage.getItem(LEGACY_LOCAL_EXTRAS_KEY);
     if (!raw) return {};
     const parsed = JSON.parse(raw);
     return parsed && typeof parsed === "object" ? parsed : {};
@@ -72,10 +78,10 @@ function readLocalExtrasMap(): Record<string, LocalMatchExtras> {
   }
 }
 
-function writeLocalExtras(id: string, extras: LocalMatchExtras) {
+function writeLocalExtras(userId: string, id: string, extras: LocalMatchExtras) {
   if (typeof window === "undefined") return;
   try {
-    const map = readLocalExtrasMap();
+    const map = readLocalExtrasMap(userId);
     const hasAny = extras.position != null || extras.saves != null;
     if (hasAny) {
       map[id] = {
@@ -85,20 +91,33 @@ function writeLocalExtras(id: string, extras: LocalMatchExtras) {
     } else {
       delete map[id];
     }
-    window.localStorage.setItem(LOCAL_EXTRAS_KEY, JSON.stringify(map));
+    window.localStorage.setItem(localExtrasKey(userId), JSON.stringify(map));
+    window.localStorage.removeItem(LEGACY_LOCAL_EXTRAS_KEY);
   } catch {
     // ignore storage errors
   }
 }
 
-function deleteLocalExtras(id: string) {
+function deleteLocalExtras(userId: string, id: string) {
   if (typeof window === "undefined") return;
   try {
-    const map = readLocalExtrasMap();
+    const map = readLocalExtrasMap(userId);
     if (id in map) {
       delete map[id];
-      window.localStorage.setItem(LOCAL_EXTRAS_KEY, JSON.stringify(map));
+      window.localStorage.setItem(localExtrasKey(userId), JSON.stringify(map));
     }
+  } catch {
+    // ignore
+  }
+}
+
+export function clearLocalMatchExtras(userId?: string | null) {
+  if (typeof window === "undefined") return;
+  try {
+    if (userId) {
+      window.localStorage.removeItem(localExtrasKey(userId));
+    }
+    window.localStorage.removeItem(LEGACY_LOCAL_EXTRAS_KEY);
   } catch {
     // ignore
   }
@@ -110,8 +129,20 @@ function normalizePosition(v: unknown): PlayerPosition | null {
 }
 
 function normalizeSaves(v: unknown): number | null {
-  if (typeof v === "number" && Number.isFinite(v) && v >= 0) return Math.floor(v);
+  if (typeof v === "number" && Number.isFinite(v) && v >= 0) {
+    return Math.min(50, Math.floor(v));
+  }
   return null;
+}
+
+function normalizeMatchType(v: unknown): MatchType {
+  if (v === "tournament" || v === "cup" || v === "friendly") return v;
+  return "friendly";
+}
+
+function clampNullableInt(v: unknown, min: number, max: number): number | null {
+  if (typeof v !== "number" || !Number.isFinite(v)) return null;
+  return Math.max(min, Math.min(max, Math.floor(v)));
 }
 
 function hydrateMatch(
@@ -129,7 +160,7 @@ function hydrateMatch(
     goalsScored: (raw.goals_scored ?? raw.goalsScored ?? null) as number | null,
     goalsConceded: (raw.goals_conceded ?? raw.goalsConceded ?? null) as number | null,
     selfRating: (raw.self_rating ?? raw.selfRating ?? null) as number | null,
-    matchType: (raw.match_type ?? raw.matchType ?? "friendly") as MatchType,
+    matchType: normalizeMatchType(raw.match_type ?? raw.matchType),
     position: dbPosition ?? normalizePosition(local?.position) ?? "mid",
     saves: dbSaves ?? normalizeSaves(local?.saves),
   };
@@ -166,53 +197,48 @@ async function requireAuthUserId(): Promise<string> {
   return user.id;
 }
 
-function normalizeWritePayload(
+/**
+ * Builds a strictly allowlisted DB payload for match inserts/updates so unexpected
+ * properties from client objects can never be forwarded to Supabase.
+ */
+export function buildMatchWritePayload(
   req: CreateMatchRequest,
   supportsScore: boolean,
   supportsPosition: boolean,
 ) {
-  const payload: Record<string, unknown> = { ...req };
+  const opponentRaw = typeof req.opponent === "string" ? req.opponent.trim().slice(0, 50) : "";
+  const notesRaw = typeof req.notes === "string" ? req.notes.trim().slice(0, 100) : "";
+  const formatVal =
+    typeof req.format === "number" && [5, 7, 8, 11].includes(req.format) ? req.format : null;
+  const resultVal =
+    req.result === 1 || req.result === 0 || req.result === -1 ? req.result : null;
+  const rawSelfRating = req.self_rating ?? req.selfRating;
+  const selfRatingVal = clampNullableInt(rawSelfRating, 1, 10);
 
-  if ("isMvp" in payload && !("is_mvp" in payload)) {
-    payload.is_mvp = payload.isMvp;
-  }
-  delete payload.isMvp;
-
-  if ("selfRating" in payload && !("self_rating" in payload)) {
-    payload.self_rating = payload.selfRating;
-  }
-  delete payload.selfRating;
-
-  if ("matchType" in payload && !("match_type" in payload)) {
-    payload.match_type = payload.matchType;
-  }
-  delete payload.matchType;
+  const payload: Record<string, unknown> = {
+    date: typeof req.date === "string" ? req.date.trim() : "",
+    opponent: opponentRaw || null,
+    format: formatVal,
+    goals: clampNullableInt(req.goals, 0, 50),
+    assists: clampNullableInt(req.assists, 0, 50),
+    result: resultVal,
+    is_mvp: Boolean(req.is_mvp ?? req.isMvp),
+    self_rating: selfRatingVal,
+    match_type: normalizeMatchType(req.match_type ?? req.matchType),
+    notes: notesRaw || null,
+  };
 
   const extras: LocalMatchExtras = {
     position: normalizePosition(req.position) ?? "mid",
     saves: req.position === "gk" ? normalizeSaves(req.saves) : null,
   };
 
-  if (!supportsScore) {
-    delete payload.goals_scored;
-    delete payload.goals_conceded;
-    delete payload.goalsScored;
-    delete payload.goalsConceded;
-  } else {
-    if ("goalsScored" in payload && !("goals_scored" in payload)) {
-      payload.goals_scored = payload.goalsScored;
-    }
-    if ("goalsConceded" in payload && !("goals_conceded" in payload)) {
-      payload.goals_conceded = payload.goalsConceded;
-    }
-    delete payload.goalsScored;
-    delete payload.goalsConceded;
+  if (supportsScore) {
+    payload.goals_scored = clampNullableInt(req.goals_scored ?? req.goalsScored, 0, 99);
+    payload.goals_conceded = clampNullableInt(req.goals_conceded ?? req.goalsConceded, 0, 99);
   }
 
-  if (!supportsPosition) {
-    delete payload.position;
-    delete payload.saves;
-  } else {
+  if (supportsPosition) {
     payload.position = extras.position;
     payload.saves = extras.saves;
   }
@@ -235,7 +261,7 @@ export const matchesApi = {
       throw new Error(translateError(error.message));
     }
 
-    const extrasMap = readLocalExtrasMap();
+    const extrasMap = readLocalExtrasMap(userId);
     return (data || []).map((match: Record<string, unknown>) => hydrateMatch(match, extrasMap));
   },
 
@@ -256,7 +282,7 @@ export const matchesApi = {
       throw new Error("Partido no encontrado");
     }
 
-    const extrasMap = readLocalExtrasMap();
+    const extrasMap = readLocalExtrasMap(userId);
     return hydrateMatch(data as Record<string, unknown>, extrasMap);
   },
 
@@ -267,7 +293,7 @@ export const matchesApi = {
       positionColumnsSupported(),
     ]);
 
-    const { payload, extras } = normalizeWritePayload(req, supportsScore, supportsPosition);
+    const { payload, extras } = buildMatchWritePayload(req, supportsScore, supportsPosition);
     payload.user_id = userId;
 
     const { data, error } = await supabase.from("matches").insert(payload).select().single();
@@ -283,10 +309,10 @@ export const matchesApi = {
     const anyData = data as Record<string, unknown>;
     const createdId = String(anyData.id ?? "");
     if (!supportsPosition && createdId) {
-      writeLocalExtras(createdId, extras);
+      writeLocalExtras(userId, createdId, extras);
     }
 
-    return hydrateMatch(anyData, readLocalExtrasMap());
+    return hydrateMatch(anyData, readLocalExtrasMap(userId));
   },
 
   update: async (id: string, req: UpdateMatchRequest): Promise<Match> => {
@@ -296,8 +322,7 @@ export const matchesApi = {
       positionColumnsSupported(),
     ]);
 
-    const { payload, extras } = normalizeWritePayload(req, supportsScore, supportsPosition);
-    delete payload.user_id;
+    const { payload, extras } = buildMatchWritePayload(req, supportsScore, supportsPosition);
 
     const { data, error } = await supabase
       .from("matches")
@@ -316,15 +341,15 @@ export const matchesApi = {
     }
 
     if (!supportsPosition) {
-      writeLocalExtras(id, extras);
+      writeLocalExtras(userId, id, extras);
     }
 
-    return hydrateMatch(data as Record<string, unknown>, readLocalExtrasMap());
+    return hydrateMatch(data as Record<string, unknown>, readLocalExtrasMap(userId));
   },
 
   renameOpponent: async (fromName: string, toName: string): Promise<number> => {
     const from = fromName.trim();
-    const to = toName.trim();
+    const to = toName.trim().slice(0, 50);
     if (!from || !to) {
       throw new Error("El nombre del rival es requerido");
     }
@@ -356,7 +381,7 @@ export const matchesApi = {
     if (error) {
       throw new Error(translateError(error.message));
     }
-    deleteLocalExtras(id);
+    deleteLocalExtras(userId, id);
   },
 };
 

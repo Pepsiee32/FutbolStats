@@ -136,7 +136,7 @@ export default function RivalsSection({
       row.goals += m.goals ?? 0;
       row.assists += m.assists ?? 0;
       if (m.isMvp) row.mvps++;
-      if (!row.lastDate || new Date(m.date).getTime() > new Date(row.lastDate).getTime()) {
+      if (!row.lastDate || compareMatchDatesDesc(m.date, row.lastDate) < 0) {
         row.lastDate = m.date;
       }
       map.set(key, row);
@@ -399,7 +399,7 @@ export default function RivalsSection({
                   key={opt.id}
                   type="button"
                   onClick={() => setSortBy(opt.id)}
-                  className={`py-1.5 rounded-lg text-xs font-semibold transition-colors ${
+                  className={`py-2 px-1 rounded-lg text-[11px] sm:text-xs font-semibold transition-colors whitespace-nowrap ${
                     sortBy === opt.id
                       ? "bg-emerald-500 text-black"
                       : "text-[#8fa196] hover:text-white"
@@ -634,7 +634,7 @@ export default function RivalsSection({
                   <>
                     {/* Proportional V-E-D bar */}
                     <div className="space-y-2.5">
-                      <div className="flex items-baseline justify-between gap-2">
+                      <div className="flex flex-wrap items-baseline justify-between gap-2">
                         <div className="font-mono-num text-sm font-semibold flex items-center gap-3">
                           <span className="text-emerald-400">{h2hStats.wins}V</span>
                           <span className="text-[#9eb0a5]">{h2hStats.draws}E</span>

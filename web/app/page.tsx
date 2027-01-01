@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "./providers/AuthProvider";
 import {
+  clearLocalMatchExtras,
   matchesApi,
   type Match,
   type MatchType,
@@ -30,6 +31,7 @@ import HistoryView from "./components/HistoryView";
 import RivalsSection from "./components/RivalsSection";
 import AchievementsView, {
   computeAchievements,
+  getAchievementRarityTheme,
   getActiveAchievementDefs,
   type AchievementDef,
 } from "./components/AchievementsView";
@@ -113,6 +115,15 @@ function writeLocalStorage(key: string, value: string) {
     window.localStorage.setItem(key, value);
   } catch {
     // ignore storage quota errors
+  }
+}
+
+function removeLocalStorage(key: string) {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.removeItem(key);
+  } catch {
+    // ignore
   }
 }
 
@@ -391,20 +402,73 @@ export default function HomePage() {
     [achievements, activeAchievementDefs],
   );
 
-  const triggerConfetti = useCallback(async () => {
+  const activeUnlock = unlockQueue[0] ?? null;
+
+  const triggerConfetti = useCallback(async (rarity?: "epic" | "legendary") => {
     try {
       const confettiModule = await import("canvas-confetti");
       const confetti = confettiModule.default;
+      const theme = getAchievementRarityTheme(rarity);
+      const baseOpts = {
+        colors: theme.confettiColors,
+        zIndex: 100,
+        disableForReducedMotion: true,
+      };
+
       confetti({
-        particleCount: 80,
-        spread: 70,
-        origin: { y: 0.6 },
-        colors: ["#22c55e", "#fbbf24", "#ffffff"],
+        ...baseOpts,
+        particleCount: theme.confettiCount,
+        spread: rarity === "legendary" ? 85 : 70,
+        origin: { y: 0.58 },
       });
+
+      if (theme.isMultiBurst) {
+        const sideCount = rarity === "legendary" ? 55 : 35;
+        setTimeout(() => {
+          confetti({
+            ...baseOpts,
+            particleCount: sideCount,
+            angle: 60,
+            spread: 55,
+            origin: { x: 0.08, y: 0.65 },
+          });
+          confetti({
+            ...baseOpts,
+            particleCount: sideCount,
+            angle: 120,
+            spread: 55,
+            origin: { x: 0.92, y: 0.65 },
+          });
+        }, 180);
+      }
+
+      if (rarity === "legendary") {
+        setTimeout(() => {
+          confetti({
+            ...baseOpts,
+            particleCount: 45,
+            spread: 110,
+            startVelocity: 28,
+            origin: { x: 0.5, y: 0.35 },
+          });
+        }, 420);
+      }
     } catch {
       // ignore if confetti fails
     }
   }, []);
+
+  useEffect(() => {
+    if (!activeUnlock) return;
+    void triggerConfetti(activeUnlock.rarity);
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setUnlockQueue((q) => q.slice(1));
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [activeUnlock, triggerConfetti]);
 
   // Create Match (with validation & double-submit protection)
   async function handleCreateMatch(e: React.FormEvent) {
@@ -462,8 +526,7 @@ export default function HomePage() {
         (def) => !prevAch[def.key]?.unlocked && nextAch[def.key]?.unlocked,
       );
       if (newlyUnlocked.length > 0) {
-        setUnlockQueue(newlyUnlocked);
-        void triggerConfetti();
+        setUnlockQueue((prev) => [...prev, ...newlyUnlocked]);
       }
 
       // Reset form using saved profile defaults
@@ -491,10 +554,21 @@ export default function HomePage() {
   }
 
   async function handleSaveEdit(id: string, payload: UpdateMatchRequest) {
+    const prevAch = computeAchievements(items);
     try {
       const updated = await matchesApi.update(id, payload);
-      setItems((prev) => prev.map((m) => (m.id === updated.id ? updated : m)));
+      const nextItems = items.map((m) => (m.id === updated.id ? updated : m));
+      setItems(nextItems);
       setEditingMatch(null);
+
+      const nextAch = computeAchievements(nextItems);
+      const newlyUnlocked = activeAchievementDefs.filter(
+        (def) => !prevAch[def.key]?.unlocked && nextAch[def.key]?.unlocked,
+      );
+      if (newlyUnlocked.length > 0) {
+        setUnlockQueue((prev) => [...prev, ...newlyUnlocked]);
+      }
+
       showToast("success", "Partido actualizado");
     } catch (err: unknown) {
       showToast("error", errorMessage(err, "No se pudo actualizar el partido"));
@@ -571,12 +645,38 @@ export default function HomePage() {
     }
   }
 
+  const clearSessionClientData = useCallback((userId?: string | null) => {
+    removeLocalStorage("futstats:formatFilter");
+    removeLocalStorage("futstats:typeFilter");
+    removeLocalStorage("futstats:seasonFilter");
+    removeLocalStorage("futstats:rivalFilter");
+    if (userId) {
+      removeLocalStorage(`futstats:profile:${userId}`);
+      removeLocalStorage(`futstats:rivals:${userId}`);
+    }
+    clearLocalMatchExtras(userId);
+    setItems([]);
+    setSavedRivals([]);
+    setProfilePrefs(DEFAULT_PROFILE_PREFS);
+    setLoadedProfileUserId(null);
+    setStatsFilter("all");
+    setTypeFilter("all");
+    setSeasonFilter("all");
+    setRivalFilter("all");
+  }, []);
+
   async function handleLogout() {
-    await logout();
-    router.replace("/login");
+    const userId = me?.id;
+    try {
+      await logout();
+    } finally {
+      clearSessionClientData(userId);
+      router.replace("/login");
+    }
   }
 
   function handleAccountDeleted() {
+    clearSessionClientData(me?.id);
     router.replace("/login");
   }
 
@@ -609,7 +709,9 @@ export default function HomePage() {
     );
   }
 
-  const activeUnlock = unlockQueue[0] ?? null;
+  const activeUnlockTheme = activeUnlock
+    ? getAchievementRarityTheme(activeUnlock.rarity)
+    : null;
 
   return (
     <div className="min-h-screen text-[#f4f8f5] overflow-x-hidden">
@@ -647,6 +749,7 @@ export default function HomePage() {
               <button
                 key={item.id}
                 type="button"
+                aria-current={active ? "page" : undefined}
                 onClick={() => navigateTab(item.id)}
                 className={`w-full h-11 px-3.5 rounded-xl flex items-center justify-between text-sm font-medium transition-colors cursor-pointer ${
                   active
@@ -732,7 +835,7 @@ export default function HomePage() {
           <button
             type="button"
             onClick={() => navigateTab("registrar")}
-            className="h-9 px-3 rounded-xl bg-emerald-500 text-black font-semibold text-xs inline-flex items-center gap-1"
+            className="h-10 px-3.5 rounded-xl bg-emerald-500 text-black font-semibold text-xs inline-flex items-center gap-1"
           >
             <IconPlus size={14} />
             <span>Partido</span>
@@ -740,8 +843,9 @@ export default function HomePage() {
           <button
             type="button"
             aria-label="Mi Perfil"
+            aria-current={tab === "perfil" ? "page" : undefined}
             onClick={() => navigateTab("perfil")}
-            className={`w-9 h-9 rounded-xl flex items-center justify-center transition-colors ${
+            className={`w-10 h-10 rounded-xl flex items-center justify-center transition-colors ${
               tab === "perfil"
                 ? "bg-emerald-500/20 text-emerald-300 border border-emerald-500/40"
                 : "bg-white/[0.06] text-[#c7d3cc] hover:text-white"
@@ -817,6 +921,7 @@ export default function HomePage() {
                   onSubmit={handleCreateMatch}
                   onFocusChange={setIsInputFocused}
                   onToastInfo={(m) => showToast("info", m)}
+                  onToastError={(m) => showToast("error", m)}
                   ratingColor={ratingColor}
                   fmtDate={fmtMatchDate}
                 />
@@ -935,6 +1040,7 @@ export default function HomePage() {
                 <button
                   key={item.id}
                   type="button"
+                  aria-current={active ? "page" : undefined}
                   onClick={() => navigateTab(item.id)}
                   className={`min-h-[46px] rounded-xl flex flex-col items-center justify-center gap-0.5 transition-colors ${
                     active ? "text-emerald-400" : "text-[#7c8f84]"
@@ -968,44 +1074,72 @@ export default function HomePage() {
       />
 
       {/* Achievement Unlock Celebration Overlay */}
-      {activeUnlock && (
+      {activeUnlock && activeUnlockTheme && (
         <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="achievement-unlock-title"
           className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4"
           onClick={() => setUnlockQueue((q) => q.slice(1))}
         >
           <div
-            className="w-full max-w-sm surface-card rounded-2xl p-7 text-center space-y-4 border border-emerald-500/40"
+            className={`w-full max-w-sm rounded-2xl overflow-hidden border animate-in ${activeUnlockTheme.modalCardClass}`}
             onClick={(e) => e.stopPropagation()}
           >
-            <p className="text-xs font-semibold uppercase tracking-widest text-emerald-400">
-              Logro desbloqueado
-            </p>
-            <div className="text-5xl" aria-hidden="true">
-              {activeUnlock.icon}
+            <div className={activeUnlockTheme.modalTopStripClass} aria-hidden="true" />
+            <div className="p-7 text-center space-y-4">
+              <div className="space-y-2">
+                <p
+                  className={`text-xs font-semibold uppercase tracking-widest ${activeUnlockTheme.modalKickerClass}`}
+                >
+                  Logro desbloqueado
+                </p>
+                {activeUnlockTheme.badgeText && (
+                  <span
+                    className={`inline-block text-[11px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full border ${activeUnlockTheme.modalBadgeClass}`}
+                  >
+                    {activeUnlockTheme.badgeText}
+                  </span>
+                )}
+              </div>
+
+              <div
+                className={`w-20 h-20 rounded-2xl border mx-auto flex items-center justify-center text-5xl ${activeUnlockTheme.modalIconRingClass}`}
+                aria-hidden="true"
+              >
+                {activeUnlock.icon}
+              </div>
+
+              <div>
+                <h3
+                  id="achievement-unlock-title"
+                  className="font-display text-3xl font-bold text-white"
+                >
+                  {activeUnlock.title}
+                </h3>
+                <p className="text-sm text-[#9eb0a5] mt-1">
+                  {typeof activeUnlock.description === "function"
+                    ? activeUnlock.description(
+                        achievements[activeUnlock.key] ?? {
+                          current: 0,
+                          target: 1,
+                          unlocked: true,
+                        },
+                      )
+                    : activeUnlock.description}
+                </p>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setUnlockQueue((q) => q.slice(1))}
+                className={`w-full h-11 rounded-xl font-semibold text-sm transition-colors cursor-pointer ${activeUnlockTheme.modalButtonClass}`}
+              >
+                {unlockQueue.length > 1
+                  ? `Siguiente (${unlockQueue.length - 1} más)`
+                  : "Continuar"}
+              </button>
             </div>
-            <div>
-              <h3 className="font-display text-3xl font-bold text-white">{activeUnlock.title}</h3>
-              <p className="text-sm text-[#8fa196] mt-1">
-                {typeof activeUnlock.description === "function"
-                  ? activeUnlock.description(
-                      achievements[activeUnlock.key] ?? {
-                        current: 0,
-                        target: 1,
-                        unlocked: true,
-                      },
-                    )
-                  : activeUnlock.description}
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => setUnlockQueue((q) => q.slice(1))}
-              className="w-full h-11 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-black font-semibold text-sm transition-colors"
-            >
-              {unlockQueue.length > 1
-                ? `Siguiente (${unlockQueue.length - 1} más)`
-                : "Continuar"}
-            </button>
           </div>
         </div>
       )}

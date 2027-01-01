@@ -137,6 +137,10 @@ export default function ProfileView({
       setFormError("El nombre o apodo debe tener entre 3 y 20 caracteres");
       return;
     }
+    if (!/^[A-Za-zÁÉÍÓÚÜÑáéíóúüñ0-9]+( [A-Za-zÁÉÍÓÚÜÑáéíóúüñ0-9]+)*$/.test(cleanedName)) {
+      setFormError("Usá solo letras, números y espacios en tu nombre");
+      return;
+    }
 
     const cleanedJersey = draft.jerseyNumber.replace(/\D/g, "").slice(0, 2);
     const jerseyNum = Number(cleanedJersey);
@@ -170,14 +174,24 @@ export default function ProfileView({
     if (savingPw) return;
     setPwError(null);
 
-    if (newPassword !== confirmPassword) {
-      setPwError("Las contraseñas no coinciden");
+    if (!newPassword) {
+      setPwError("Ingresá tu nueva contraseña");
       return;
     }
 
     const strengthErr = validatePasswordStrength(newPassword);
     if (strengthErr) {
       setPwError(strengthErr);
+      return;
+    }
+
+    if (!confirmPassword) {
+      setPwError("Confirmá tu nueva contraseña");
+      return;
+    }
+
+    if (newPassword !== confirmPassword) {
+      setPwError("Las contraseñas no coinciden");
       return;
     }
 
@@ -305,6 +319,7 @@ export default function ProfileView({
         {/* Settings & Defaults Form (right after player card on mobile, right column on desktop) */}
         <form
           onSubmit={handleSubmit}
+          noValidate
           className="lg:col-span-7 lg:col-start-6 lg:row-start-1 lg:row-span-2 surface-card rounded-2xl p-4 sm:p-7 space-y-6 min-w-0"
         >
           {/* Datos del jugador */}
@@ -318,10 +333,14 @@ export default function ProfileView({
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div className="sm:col-span-2 min-w-0">
-                <label className="block text-xs font-semibold text-[#8fa196] mb-1.5">
+                <label
+                  htmlFor="profile-display-name"
+                  className="block text-xs font-semibold text-[#8fa196] mb-1.5"
+                >
                   Nombre o apodo
                 </label>
                 <input
+                  id="profile-display-name"
                   type="text"
                   maxLength={20}
                   placeholder="Ej: Pelusa, El 10, Discoteca"
@@ -336,10 +355,14 @@ export default function ProfileView({
               </div>
 
               <div className="min-w-0">
-                <label className="block text-xs font-semibold text-[#8fa196] mb-1.5">
+                <label
+                  htmlFor="profile-jersey-number"
+                  className="block text-xs font-semibold text-[#8fa196] mb-1.5"
+                >
                   Dorsal (1–99) <span className="text-emerald-400">*</span>
                 </label>
                 <input
+                  id="profile-jersey-number"
                   type="text"
                   inputMode="numeric"
                   maxLength={2}
@@ -536,26 +559,29 @@ export default function ProfileView({
           {pwOpen && (
             <form
               onSubmit={handlePasswordSubmit}
+              noValidate
               className="p-3.5 rounded-xl bg-[#0a140e] border border-white/[0.08] space-y-3"
             >
               <div className="relative">
                 <input
                   type={showNewPw ? "text" : "password"}
                   autoComplete="new-password"
+                  aria-label="Nueva contraseña"
                   placeholder="Nueva contraseña (mín. 8 caracteres)"
                   value={newPassword}
-                  onChange={(e) => setNewPassword(e.target.value)}
-                  required
-                  minLength={8}
+                  onChange={(e) => {
+                    setPwError(null);
+                    setNewPassword(e.target.value);
+                  }}
                   disabled={savingPw}
-                  className="w-full h-10 bg-[#111a15] border border-white/[0.08] rounded-lg px-3 pr-10 text-sm text-white outline-none focus:border-emerald-500"
+                  className="w-full h-11 bg-[#111a15] border border-white/[0.08] rounded-lg px-3 pr-11 text-sm text-white outline-none focus:border-emerald-500"
                   style={{ fontSize: "16px" }}
                 />
                 <button
                   type="button"
                   aria-label={showNewPw ? "Ocultar contraseña" : "Mostrar contraseña"}
                   onClick={() => setShowNewPw((v) => !v)}
-                  className="absolute right-1 top-1/2 -translate-y-1/2 w-8 h-8 rounded-md text-[#8fa196] hover:text-white flex items-center justify-center"
+                  className="absolute right-1 top-1/2 -translate-y-1/2 w-9 h-9 rounded-md text-[#8fa196] hover:text-white flex items-center justify-center"
                 >
                   {showNewPw ? <IconEyeOff size={15} /> : <IconEye size={15} />}
                 </button>
@@ -565,26 +591,32 @@ export default function ProfileView({
                 <input
                   type={showConfirmPw ? "text" : "password"}
                   autoComplete="new-password"
+                  aria-label="Confirmar nueva contraseña"
                   placeholder="Confirmar nueva contraseña"
                   value={confirmPassword}
-                  onChange={(e) => setConfirmPassword(e.target.value)}
-                  required
-                  minLength={8}
+                  onChange={(e) => {
+                    setPwError(null);
+                    setConfirmPassword(e.target.value);
+                  }}
                   disabled={savingPw}
-                  className="w-full h-10 bg-[#111a15] border border-white/[0.08] rounded-lg px-3 pr-10 text-sm text-white outline-none focus:border-emerald-500"
+                  className="w-full h-11 bg-[#111a15] border border-white/[0.08] rounded-lg px-3 pr-11 text-sm text-white outline-none focus:border-emerald-500"
                   style={{ fontSize: "16px" }}
                 />
                 <button
                   type="button"
                   aria-label={showConfirmPw ? "Ocultar contraseña" : "Mostrar contraseña"}
                   onClick={() => setShowConfirmPw((v) => !v)}
-                  className="absolute right-1 top-1/2 -translate-y-1/2 w-8 h-8 rounded-md text-[#8fa196] hover:text-white flex items-center justify-center"
+                  className="absolute right-1 top-1/2 -translate-y-1/2 w-9 h-9 rounded-md text-[#8fa196] hover:text-white flex items-center justify-center"
                 >
                   {showConfirmPw ? <IconEyeOff size={15} /> : <IconEye size={15} />}
                 </button>
               </div>
 
-              {pwError && <p className="text-xs text-red-300">{pwError}</p>}
+              {pwError && (
+                <p role="alert" className="text-xs text-red-300">
+                  {pwError}
+                </p>
+              )}
 
               <button
                 type="submit"

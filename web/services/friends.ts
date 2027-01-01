@@ -45,11 +45,25 @@ export type CompareSide = {
 
 export const SETUP_ERROR = "SETUP";
 
+const INVITE_TOKEN_RE = /^[A-Za-z0-9_-]{8,128}$/;
+const INVITE_NEXT_PATH_RE = /^\/invite\/[A-Za-z0-9_-]{8,128}$/;
+
+export function isValidInviteToken(token: string | null | undefined): boolean {
+  if (typeof token !== "string") return false;
+  return INVITE_TOKEN_RE.test(token.trim());
+}
+
+export function sanitizeInviteNextPath(rawNext: string | null | undefined): string {
+  if (typeof rawNext !== "string") return "/";
+  const trimmed = rawNext.trim();
+  if (!INVITE_NEXT_PATH_RE.test(trimmed)) return "/";
+  return trimmed;
+}
+
 export function inviteNextPath() {
   if (typeof window === "undefined") return "/";
-  const next = new URLSearchParams(window.location.search).get("next") || "";
-  if (!next.startsWith("/invite/") || next.startsWith("//") || next.includes("\\")) return "/";
-  return next;
+  const next = new URLSearchParams(window.location.search).get("next");
+  return sanitizeInviteNextPath(next);
 }
 
 function isMissingFunction(error: { message?: string } | null) {
@@ -82,12 +96,6 @@ export const friendsApi = {
     const { data, error } = await supabase.rpc("set_my_display_name", { p_name: name });
     raise(error);
     return (data as string) ?? name.trim();
-  },
-
-  search: async (query: string): Promise<PlayerHit[]> => {
-    const { data, error } = await supabase.rpc("search_players", { p_query: query });
-    raise(error);
-    return (data as PlayerHit[] | null) ?? [];
   },
 
   list: async (): Promise<FriendRow[]> => {

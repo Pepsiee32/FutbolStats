@@ -1,11 +1,11 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { Match, MatchType, PlayerPosition, UpdateMatchRequest } from "@/services/matches";
 import { extractDatePart, todayLocalIso, toStableIsoDate } from "@/utils/dates";
-import { validateMatchConsistency } from "@/utils/stats";
+import { validateMatchConsistency, type MatchValidationField } from "@/utils/stats";
 import MatchPositionVenueFields from "./MatchPositionVenueFields";
-import { IconStar, IconX } from "./Icons";
+import { IconAlertTriangle, IconStar, IconX } from "./Icons";
 
 type EditMatchModalProps = {
   match: Match | null;
@@ -46,6 +46,12 @@ export default function EditMatchModal({
   const [isMvp, setIsMvp] = useState(() => Boolean(match?.isMvp ?? match?.is_mvp));
   const [notes, setNotes] = useState(() => match?.notes ?? "");
   const [saving, setSaving] = useState(false);
+  const [validationError, setValidationError] = useState<{
+    field: MatchValidationField;
+    message: string;
+  } | null>(null);
+  const dateInputRef = useRef<HTMLInputElement>(null);
+  const opponentInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (!match) return;
@@ -104,9 +110,22 @@ export default function EditMatchModal({
       assists,
     });
     if (!check.ok) {
+      setValidationError({ field: check.field, message: check.error });
       onError(check.error);
+      const targetRef =
+        check.field === "date"
+          ? dateInputRef.current
+          : check.field === "opponent"
+            ? opponentInputRef.current
+            : null;
+      if (targetRef) {
+        targetRef.scrollIntoView({ behavior: "smooth", block: "center" });
+        targetRef.focus({ preventScroll: true });
+      }
       return;
     }
+
+    setValidationError(null);
 
     const result = goalsScored > goalsConceded ? 1 : goalsScored < goalsConceded ? -1 : 0;
 
@@ -163,31 +182,73 @@ export default function EditMatchModal({
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="space-y-5">
+        <form noValidate onSubmit={handleSubmit} className="space-y-5">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div className="min-w-0">
-              <label className="block text-xs font-semibold text-[#8fa196] mb-1.5">Fecha</label>
-              <input
-                type="date"
-                value={date}
-                max={todayLocalIso()}
-                required
-                onChange={(e) => setDate(e.target.value)}
-                className="w-full min-w-0 max-w-full h-11 bg-[#111a15] border border-white/[0.08] rounded-xl px-3 text-sm text-white outline-none focus:border-emerald-500"
-                style={{ fontSize: "16px" }}
-              />
+              <label
+                htmlFor="edit-match-date"
+                className="block text-xs font-semibold text-[#8fa196] mb-1.5"
+              >
+                Fecha <span className="text-emerald-400/80">*</span>
+              </label>
+              <div
+                className={`w-full min-w-0 max-w-full overflow-hidden rounded-xl bg-[#111a15] border transition-colors focus-within:border-emerald-500 ${
+                  validationError?.field === "date"
+                    ? "border-red-500/80 bg-red-500/[0.06]"
+                    : "border-white/[0.08]"
+                }`}
+              >
+                <input
+                  id="edit-match-date"
+                  ref={dateInputRef}
+                  type="date"
+                  value={date}
+                  max={todayLocalIso()}
+                  aria-invalid={validationError?.field === "date"}
+                  onChange={(e) => {
+                    setDate(e.target.value);
+                    if (validationError?.field === "date") setValidationError(null);
+                  }}
+                  className="w-full min-w-0 max-w-full h-11 bg-transparent border-0 px-3 text-sm text-white outline-none appearance-none"
+                  style={{ fontSize: "16px" }}
+                />
+              </div>
+              {validationError?.field === "date" && (
+                <p role="alert" className="text-xs text-red-300 mt-1">
+                  {validationError.message}
+                </p>
+              )}
             </div>
             <div className="min-w-0">
-              <label className="block text-xs font-semibold text-[#8fa196] mb-1.5">Rival</label>
+              <label
+                htmlFor="edit-match-opponent"
+                className="block text-xs font-semibold text-[#8fa196] mb-1.5"
+              >
+                Rival <span className="text-emerald-400/80">*</span>
+              </label>
               <input
+                id="edit-match-opponent"
+                ref={opponentInputRef}
                 type="text"
                 value={opponent}
                 maxLength={50}
-                required
-                onChange={(e) => setOpponent(e.target.value)}
-                className="w-full min-w-0 h-11 bg-[#111a15] border border-white/[0.08] rounded-xl px-3 text-sm text-white outline-none focus:border-emerald-500"
+                aria-invalid={validationError?.field === "opponent"}
+                onChange={(e) => {
+                  setOpponent(e.target.value);
+                  if (validationError?.field === "opponent") setValidationError(null);
+                }}
+                className={`w-full min-w-0 h-11 bg-[#111a15] border rounded-xl px-3 text-sm text-white outline-none focus:border-emerald-500 ${
+                  validationError?.field === "opponent"
+                    ? "border-red-500/80 bg-red-500/[0.06]"
+                    : "border-white/[0.08]"
+                }`}
                 style={{ fontSize: "16px" }}
               />
+              {validationError?.field === "opponent" && (
+                <p role="alert" className="text-xs text-red-300 mt-1">
+                  {validationError.message}
+                </p>
+              )}
             </div>
           </div>
 
@@ -388,6 +449,16 @@ export default function EditMatchModal({
               style={{ fontSize: "16px" }}
             />
           </div>
+
+          {validationError && (
+            <div
+              role="alert"
+              className="rounded-xl px-3.5 py-2.5 bg-red-500/12 border border-red-500/40 text-xs text-red-200 flex items-center gap-2"
+            >
+              <IconAlertTriangle size={15} className="text-red-400 shrink-0" />
+              <span>{validationError.message}</span>
+            </div>
+          )}
 
           <div className="flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2 pt-2">
             <button

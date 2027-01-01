@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useAuth } from "../../providers/AuthProvider";
-import { friendsApi, type FriendInvitePreview } from "@/services/friends";
+import { friendsApi, isValidInviteToken, type FriendInvitePreview } from "@/services/friends";
 import { IconUsers } from "../../components/Icons";
 
 function errorMessage(err: unknown, fallback: string) {
@@ -14,18 +14,20 @@ function errorMessage(err: unknown, fallback: string) {
 
 export default function InvitePage() {
   const params = useParams<{ token: string }>();
-  const token = typeof params.token === "string" ? params.token : "";
+  const rawToken = typeof params.token === "string" ? params.token.trim() : "";
+  const tokenValid = isValidInviteToken(rawToken);
+  const token = tokenValid ? rawToken : "";
   const { me, loading } = useAuth();
   const router = useRouter();
 
   const [preview, setPreview] = useState<FriendInvitePreview | null>(null);
-  const [checking, setChecking] = useState(true);
+  const [checking, setChecking] = useState(tokenValid);
   const [accepting, setAccepting] = useState(false);
   const [acceptedName, setAcceptedName] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (loading || !token) return;
+    if (loading || !tokenValid) return;
     if (!me) {
       router.replace(`/login?next=${encodeURIComponent(`/invite/${token}`)}`);
       return;
@@ -50,10 +52,10 @@ export default function InvitePage() {
     return () => {
       cancelled = true;
     };
-  }, [loading, me, token, router]);
+  }, [loading, me, token, tokenValid, router]);
 
   async function handleAccept() {
-    if (!token || accepting) return;
+    if (!tokenValid || !token || accepting) return;
     try {
       setAccepting(true);
       setError(null);
@@ -65,6 +67,11 @@ export default function InvitePage() {
       setAccepting(false);
     }
   }
+
+  const displayError = !tokenValid
+    ? "El enlace de invitación no es válido o está incompleto."
+    : error;
+  const isChecking = tokenValid && checking;
 
   return (
     <div className="min-h-screen text-[#f4f8f5] flex flex-col">
@@ -80,7 +87,7 @@ export default function InvitePage() {
             <IconUsers size={22} />
           </div>
 
-          {loading || checking ? (
+          {loading || isChecking ? (
             <p className="text-sm text-[#8fa196]">Verificando invitación...</p>
           ) : acceptedName ? (
             <>
@@ -99,13 +106,13 @@ export default function InvitePage() {
                 Ir a Amigos
               </button>
             </>
-          ) : error ? (
+          ) : displayError ? (
             <>
               <div className="space-y-1">
                 <h1 className="font-display text-3xl font-bold text-white">
                   No pudimos abrir la invitación
                 </h1>
-                <p className="text-sm text-red-300">{error}</p>
+                <p className="text-sm text-red-300">{displayError}</p>
               </div>
               <Link
                 href="/"

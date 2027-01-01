@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import type { Match } from "@/services/matches";
 import { compareMatchDatesDesc, getMatchYear } from "@/utils/dates";
+import { IconCheck } from "./Icons";
 
 export type AchievementCategory =
   | "goles"
@@ -23,7 +24,151 @@ export type AchievementStatus = {
   unlocked: boolean;
   unlockedAt?: string;
   year?: number;
+  currentYearValue?: number;
+  bestValue?: number;
+  bestYear?: number;
 };
+
+export type AchievementRarityTheme = {
+  rarity: AchievementRarity;
+  label: string | null;
+  badgeText: string | null;
+  confettiColors: string[];
+  confettiCount: number;
+  isMultiBurst: boolean;
+  topStripUnlockedClass: string;
+  topStripLockedClass: string | null;
+  cardUnlockedClass: string;
+  cardLockedClass: string;
+  hiddenCardClass: string;
+  iconBoxUnlockedClass: string;
+  iconBoxLockedClass: string;
+  checkBadgeClass: string;
+  rarityTagClass: string;
+  rarityTextClass: string;
+  pctLockedClass: string;
+  titleUnlockedClass: string;
+  barUnlockedBackground: string | null;
+  barLockedColor: string;
+  modalCardClass: string;
+  modalTopStripClass: string;
+  modalKickerClass: string;
+  modalBadgeClass: string;
+  modalIconRingClass: string;
+  modalButtonClass: string;
+};
+
+export function getAchievementRarityTheme(
+  rarity?: "epic" | "legendary",
+): AchievementRarityTheme {
+  if (rarity === "legendary") {
+    return {
+      rarity: "legendary",
+      label: "Legendario",
+      badgeText: "★ Legendario",
+      confettiColors: ["#fbbf24", "#f59e0b", "#fde68a", "#d97706", "#ffffff"],
+      confettiCount: 110,
+      isMultiBurst: true,
+      topStripUnlockedClass: "h-1 w-full bg-gradient-to-r from-amber-500 via-yellow-200 to-amber-500",
+      topStripLockedClass: "h-0.5 w-full bg-gradient-to-r from-amber-500/40 via-amber-300/70 to-amber-500/40",
+      cardUnlockedClass:
+        "bg-gradient-to-br from-[#231805]/95 via-[#110c03]/95 to-[#060501]/95 border-amber-400/70 shadow-[0_0_26px_-8px_rgba(251,191,36,0.5)]",
+      cardLockedClass:
+        "bg-gradient-to-br from-[#2c200a]/85 via-[#191408]/85 to-[#0b150c]/85 border-amber-400/45",
+      hiddenCardClass:
+        "bg-gradient-to-br from-[#1f1606]/80 to-[#0c1008]/80 border-amber-400/40",
+      iconBoxUnlockedClass:
+        "bg-amber-400/15 border-amber-300/50 shadow-[0_0_14px_-4px_rgba(251,191,36,0.6)]",
+      iconBoxLockedClass: "bg-amber-400/10 border-amber-400/30",
+      checkBadgeClass: "bg-amber-400/20 border-amber-300/65 text-amber-200",
+      rarityTagClass:
+        "bg-amber-400/15 border-amber-400/40 text-amber-200",
+      rarityTextClass: "text-amber-300",
+      pctLockedClass: "text-amber-300/80",
+      titleUnlockedClass: "text-amber-100",
+      barUnlockedBackground: "linear-gradient(90deg, #b45309, #f59e0b, #fde68a)",
+      barLockedColor: "#d97706",
+      modalCardClass:
+        "bg-gradient-to-b from-[#2b1e06] via-[#130d03] to-[#080602] border-amber-400/75 shadow-[0_0_50px_-6px_rgba(251,191,36,0.45)]",
+      modalTopStripClass: "h-1.5 w-full bg-gradient-to-r from-amber-500 via-yellow-200 to-amber-500",
+      modalKickerClass: "text-amber-300",
+      modalBadgeClass: "bg-amber-400/15 border-amber-300/50 text-amber-200",
+      modalIconRingClass:
+        "bg-amber-400/15 border-amber-300/55 shadow-[0_0_28px_-4px_rgba(251,191,36,0.55)]",
+      modalButtonClass:
+        "bg-gradient-to-r from-amber-400 to-yellow-300 hover:from-amber-300 hover:to-yellow-200 text-[#1b1202]",
+    };
+  }
+
+  if (rarity === "epic") {
+    return {
+      rarity: "epic",
+      label: "Épico",
+      badgeText: "◆ Épico",
+      confettiColors: ["#a855f7", "#c084fc", "#7e22ce", "#e879f9", "#ffffff"],
+      confettiCount: 95,
+      isMultiBurst: true,
+      topStripUnlockedClass: "h-1 w-full bg-gradient-to-r from-purple-600 via-fuchsia-400 to-purple-600",
+      topStripLockedClass: "h-0.5 w-full bg-gradient-to-r from-purple-500/40 via-fuchsia-400/70 to-purple-500/40",
+      cardUnlockedClass:
+        "bg-gradient-to-br from-[#200d34]/95 via-[#10061a]/95 to-[#07030c]/95 border-purple-400/65 shadow-[0_0_26px_-8px_rgba(168,85,247,0.5)]",
+      cardLockedClass:
+        "bg-gradient-to-br from-[#251238]/85 via-[#160c22]/85 to-[#0a1610]/85 border-purple-400/45",
+      hiddenCardClass:
+        "bg-gradient-to-br from-[#190b28]/80 to-[#0a100c]/80 border-purple-400/40",
+      iconBoxUnlockedClass:
+        "bg-purple-500/18 border-purple-300/50 shadow-[0_0_14px_-4px_rgba(168,85,247,0.6)]",
+      iconBoxLockedClass: "bg-purple-500/10 border-purple-400/30",
+      checkBadgeClass: "bg-purple-500/20 border-purple-300/65 text-purple-200",
+      rarityTagClass:
+        "bg-purple-500/18 border-purple-400/40 text-purple-200",
+      rarityTextClass: "text-purple-300",
+      pctLockedClass: "text-purple-300/80",
+      titleUnlockedClass: "text-purple-100",
+      barUnlockedBackground: "linear-gradient(90deg, #6b21a8, #a855f7, #e879f9)",
+      barLockedColor: "#9333ea",
+      modalCardClass:
+        "bg-gradient-to-b from-[#230e39] via-[#11071d] to-[#08040e] border-purple-400/75 shadow-[0_0_50px_-6px_rgba(168,85,247,0.45)]",
+      modalTopStripClass: "h-1.5 w-full bg-gradient-to-r from-purple-600 via-fuchsia-400 to-purple-600",
+      modalKickerClass: "text-purple-300",
+      modalBadgeClass: "bg-purple-500/20 border-purple-300/50 text-purple-200",
+      modalIconRingClass:
+        "bg-purple-500/15 border-purple-300/55 shadow-[0_0_28px_-4px_rgba(168,85,247,0.55)]",
+      modalButtonClass:
+        "bg-gradient-to-r from-purple-500 to-fuchsia-500 hover:from-purple-400 hover:to-fuchsia-400 text-white",
+    };
+  }
+
+  return {
+    rarity: "common",
+    label: null,
+    badgeText: null,
+    confettiColors: ["#22c55e", "#4ade80", "#10b981", "#bbf7d0", "#ffffff"],
+    confettiCount: 75,
+    isMultiBurst: false,
+    topStripUnlockedClass: "h-0.5 w-full bg-emerald-500/55",
+    topStripLockedClass: null,
+    cardUnlockedClass: "bg-[#030d07]/92 border-emerald-500/35",
+    cardLockedClass: "bg-[#092012]/80 border-white/[0.10]",
+    hiddenCardClass: "bg-[#051b0e]/70 border-white/[0.15]",
+    iconBoxUnlockedClass: "bg-emerald-500/12 border-emerald-500/30",
+    iconBoxLockedClass: "bg-white/[0.05] border-white/[0.08]",
+    checkBadgeClass: "bg-emerald-500/18 border-emerald-400/50 text-emerald-300",
+    rarityTagClass: "",
+    rarityTextClass: "text-[#7c8f84]",
+    pctLockedClass: "text-[#6e8276]",
+    titleUnlockedClass: "text-white",
+    barUnlockedBackground: null,
+    barLockedColor: "#4a5d52",
+    modalCardClass:
+      "bg-gradient-to-b from-[#072414] via-[#04140b] to-[#020a05] border-emerald-400/55 shadow-[0_0_40px_-8px_rgba(34,197,94,0.35)]",
+    modalTopStripClass: "h-1 w-full bg-gradient-to-r from-emerald-500 via-emerald-300 to-emerald-500",
+    modalKickerClass: "text-emerald-400",
+    modalBadgeClass: "bg-emerald-500/15 border-emerald-400/40 text-emerald-300",
+    modalIconRingClass: "bg-emerald-500/15 border-emerald-400/45",
+    modalButtonClass: "bg-emerald-500 hover:bg-emerald-400 text-black",
+  };
+}
 
 export type AchievementDef = {
   key: string;
@@ -36,6 +181,7 @@ export type AchievementDef = {
   rarity?: "epic" | "legendary";
   hidden?: boolean;
   valueText?: (status: AchievementStatus) => string;
+  secondaryText?: (status: AchievementStatus) => string | null;
 };
 
 export const ACHIEVEMENT_DEFS: AchievementDef[] = [
@@ -95,10 +241,29 @@ export const ACHIEVEMENT_DEFS: AchievementDef[] = [
     audience: "outfield",
     icon: "🐐",
     title: "Messi 2012",
-    description: (a) => `91 goles en el año ${a.year ?? new Date().getFullYear()}.`,
+    description: "91 goles en un mismo año.",
     barColor: "#a50044",
     rarity: "legendary",
-    valueText: (a) => `Temporada ${a.year ?? new Date().getFullYear()}: ${a.current} / ${a.target}`,
+    valueText: (a) => {
+      if (a.unlocked && a.bestYear !== undefined) {
+        return `Mejor año (${a.bestYear}): ${a.bestValue ?? a.current} / ${a.target}`;
+      }
+      const yr = a.year ?? new Date().getFullYear();
+      return `Año actual (${yr}): ${a.current} / ${a.target}`;
+    },
+    secondaryText: (a) => {
+      const yr = a.year ?? new Date().getFullYear();
+      if (a.unlocked) {
+        if (a.bestYear !== undefined && a.bestYear !== yr) {
+          return `Año actual (${yr}): ${a.currentYearValue ?? 0} / ${a.target}`;
+        }
+        return null;
+      }
+      if (a.bestYear !== undefined && a.bestYear !== yr && (a.bestValue ?? 0) > 0) {
+        return `Mejor año (${a.bestYear}): ${a.bestValue} / ${a.target}`;
+      }
+      return null;
+    },
   },
 
   // ASISTENCIAS (jugador de campo)
@@ -438,7 +603,10 @@ export function getActiveAchievementDefs(isGoalkeeper: boolean): AchievementDef[
     : ACHIEVEMENT_DEFS.filter((def) => def.audience !== "gk");
 }
 
-export function computeAchievements(items: Match[]): Record<string, AchievementStatus> {
+export function computeAchievements(
+  items: Match[],
+  referenceYear: number = new Date().getFullYear(),
+): Record<string, AchievementStatus> {
   const totalGoals = items.reduce((acc, m) => acc + (m.goals ?? 0), 0);
   const totalAssists = items.reduce((acc, m) => acc + (m.assists ?? 0), 0);
   const totalMVPs = items.filter((m) => m.isMvp).length;
@@ -474,8 +642,7 @@ export function computeAchievements(items: Match[]): Record<string, AchievementS
 
   const sortedByDate = [...items].sort((a, b) => compareMatchDatesDesc(b.date, a.date));
 
-  const currentYear = new Date().getFullYear();
-  let goalsInCurrentYear = 0;
+  const goalsByYear = new Map<number, number>();
 
   let maxStreak = 0;
   let winStreak = 0;
@@ -500,7 +667,6 @@ export function computeAchievements(items: Match[]): Record<string, AchievementS
   let cumGkCleanSheets = 0;
   let cumGkGoals = 0;
   let cumGkAssists = 0;
-  let yearGoalsCum = 0;
   const formatsSet = new Set<number>();
 
   for (const m of sortedByDate) {
@@ -587,19 +753,38 @@ export function computeAchievements(items: Match[]): Record<string, AchievementS
     if (winStreak >= 7) mark("campeonDelMundoPlm", date);
     if (unbeatenStreak >= 10) mark("muro", date);
 
-    if (getMatchYear(m.date) === currentYear) {
-      goalsInCurrentYear += goals;
-      yearGoalsCum += goals;
-      if (yearGoalsCum >= 91) mark("messi91", date);
+    const matchYear = getMatchYear(m.date);
+    if (matchYear !== null) {
+      const nextYearGoals = (goalsByYear.get(matchYear) ?? 0) + goals;
+      goalsByYear.set(matchYear, nextYearGoals);
+      if (nextYearGoals >= 91) mark("messi91", date);
     }
   }
 
+  let bestYearGoals = 0;
+  let bestYear: number | undefined;
+  for (const [yr, yearGoals] of goalsByYear.entries()) {
+    if (
+      yearGoals > bestYearGoals ||
+      (yearGoals === bestYearGoals && yearGoals > 0 && bestYear !== undefined && yr > bestYear)
+    ) {
+      bestYearGoals = yearGoals;
+      bestYear = yr;
+    }
+  }
+
+  const goalsInCurrentYear = goalsByYear.get(referenceYear) ?? 0;
+  const messiUnlocked = bestYearGoals >= 91;
+
   return {
     messi91: {
-      current: goalsInCurrentYear,
+      current: messiUnlocked ? bestYearGoals : goalsInCurrentYear,
       target: 91,
-      unlocked: goalsInCurrentYear >= 91,
-      year: currentYear,
+      unlocked: messiUnlocked,
+      year: referenceYear,
+      currentYearValue: goalsInCurrentYear,
+      bestValue: bestYearGoals,
+      bestYear,
       unlockedAt: unlockedAt.messi91,
     },
     invencible: { current: maxStreak, target: 5, unlocked: maxStreak >= 5, unlockedAt: unlockedAt.invencible },
@@ -852,32 +1037,13 @@ export default function AchievementsView({
             const pct = Math.min(100, (st.current / Math.max(1, st.target)) * 100);
             const description =
               typeof def.description === "function" ? def.description(st) : def.description;
-            const rarityLabel =
-              def.rarity === "legendary"
-                ? "Legendario"
-                : def.rarity === "epic"
-                  ? "Épico"
-                  : null;
-            const rarityTextColor =
-              def.rarity === "legendary"
-                ? "text-amber-300"
-                : def.rarity === "epic"
-                  ? "text-purple-300"
-                  : "text-[#7c8f84]";
-
-            const cardBorder = st.unlocked
-              ? def.rarity === "legendary"
-                ? "border-amber-400/35"
-                : def.rarity === "epic"
-                  ? "border-purple-400/35"
-                  : "border-emerald-500/30"
-              : "border-white/[0.07]";
+            const theme = getAchievementRarityTheme(def.rarity);
 
             if (isHiddenLocked) {
               return (
                 <div
                   key={def.key}
-                  className="rounded-2xl p-5 bg-[#051b0e]/70 backdrop-blur-md border border-dashed border-white/[0.15] flex flex-col justify-between gap-4"
+                  className={`rounded-2xl p-5 backdrop-blur-md border border-dashed ${theme.hiddenCardClass} flex flex-col justify-between gap-4`}
                 >
                   <div className="flex items-start justify-between gap-3">
                     <div>
@@ -888,69 +1054,123 @@ export default function AchievementsView({
                     </div>
                     <span className="font-mono-num text-sm font-bold text-[#6c8576]">?</span>
                   </div>
-                  {rarityLabel && (
-                    <p className={`text-xs font-medium ${rarityTextColor}`}>{rarityLabel}</p>
+                  {theme.badgeText && (
+                    <span
+                      className={`self-start text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-md border ${theme.rarityTagClass}`}
+                    >
+                      {theme.badgeText}
+                    </span>
                   )}
                 </div>
               );
             }
 
+            const topStripClass = st.unlocked
+              ? theme.topStripUnlockedClass
+              : theme.topStripLockedClass;
+
             return (
               <div
                 key={def.key}
-                className={`rounded-2xl p-5 bg-[#06180c]/82 backdrop-blur-md border ${cardBorder} flex flex-col justify-between gap-4 transition-colors`}
+                className={`rounded-2xl overflow-hidden backdrop-blur-md border flex flex-col transition-colors ${
+                  st.unlocked ? theme.cardUnlockedClass : theme.cardLockedClass
+                }`}
               >
-                <div className="flex items-start justify-between gap-3">
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-2">
-                      <span className="text-lg leading-none" aria-hidden="true">
+                {topStripClass && <div className={topStripClass} aria-hidden="true" />}
+
+                <div className="p-5 flex-1 flex flex-col justify-between gap-4">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="flex items-start gap-3 min-w-0">
+                      <span
+                        className={`w-9 h-9 rounded-xl border flex items-center justify-center text-lg leading-none shrink-0 ${
+                          st.unlocked ? theme.iconBoxUnlockedClass : theme.iconBoxLockedClass
+                        }`}
+                        aria-hidden="true"
+                      >
                         {def.icon}
                       </span>
-                      <h3
-                        className={`text-sm font-semibold truncate ${
-                          st.unlocked ? "text-white" : "text-[#c7d3cc]"
-                        }`}
-                      >
-                        {def.title}
-                      </h3>
+
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <h3
+                            className={`text-sm font-semibold truncate ${
+                              st.unlocked ? theme.titleUnlockedClass : "text-[#d5e2da]"
+                            }`}
+                          >
+                            {def.title}
+                          </h3>
+                          {theme.badgeText && (
+                            <span
+                              className={`text-[10px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded-md border leading-none shrink-0 ${theme.rarityTagClass}`}
+                            >
+                              {theme.badgeText}
+                            </span>
+                          )}
+                        </div>
+                        <p
+                          className={`text-xs mt-1.5 leading-relaxed ${
+                            st.unlocked ? "text-[#8c9d93]" : "text-[#a4b6ab]"
+                          }`}
+                        >
+                          {description}
+                        </p>
+                      </div>
                     </div>
-                    <p className="text-xs text-[#8fa196] mt-1.5 leading-relaxed">{description}</p>
+
+                    {st.unlocked ? (
+                      <span
+                        title="Completado"
+                        aria-label="Completado"
+                        className={`w-6 h-6 rounded-full border flex items-center justify-center shrink-0 ${theme.checkBadgeClass}`}
+                      >
+                        <IconCheck size={13} />
+                      </span>
+                    ) : (
+                      <span
+                        className={`font-mono-num text-xs font-semibold shrink-0 ${theme.pctLockedClass}`}
+                      >
+                        {pct.toFixed(0)}%
+                      </span>
+                    )}
                   </div>
 
-                  <span
-                    className={`text-xs font-semibold shrink-0 ${
-                      st.unlocked ? "text-emerald-400" : "text-[#64776c]"
-                    }`}
-                  >
-                    {st.unlocked ? "Listo" : `${pct.toFixed(0)}%`}
-                  </span>
-                </div>
+                  <div className="space-y-2">
+                    <div className="h-1.5 rounded-full bg-white/[0.07] overflow-hidden">
+                      <div
+                        className="h-full rounded-full transition-all"
+                        style={{
+                          width: `${pct}%`,
+                          background: st.unlocked
+                            ? (theme.barUnlockedBackground ?? def.barColor)
+                            : theme.barLockedColor,
+                        }}
+                      />
+                    </div>
 
-                <div className="space-y-2">
-                  <div className="h-1.5 rounded-full bg-white/[0.06] overflow-hidden">
-                    <div
-                      className="h-full rounded-full transition-all"
-                      style={{
-                        width: `${pct}%`,
-                        backgroundColor: st.unlocked ? def.barColor : "#4a5d52",
-                      }}
-                    />
-                  </div>
+                    <div className="space-y-1">
+                      <div className="flex items-center justify-between gap-2 text-xs">
+                        <span className="font-mono-num text-[#83968b]">
+                          {def.valueText
+                            ? def.valueText(st)
+                            : `${Math.min(st.current, st.target)} / ${st.target}`}
+                        </span>
 
-                  <div className="flex items-center justify-between gap-2 text-xs">
-                    <span className="font-mono-num text-[#7c8f84]">
-                      {def.valueText
-                        ? def.valueText(st)
-                        : `${Math.min(st.current, st.target)} / ${st.target}`}
-                    </span>
+                        {st.unlocked && st.unlockedAt ? (
+                          <span className="font-mono-num text-[11px] text-[#7c8f84] truncate">
+                            {fmtDate(st.unlockedAt)}
+                          </span>
+                        ) : null}
+                      </div>
 
-                    <span className="text-[#7c8f84] truncate">
-                      {st.unlocked && st.unlockedAt ? (
-                        fmtDate(st.unlockedAt)
-                      ) : rarityLabel ? (
-                        <span className={rarityTextColor}>{rarityLabel}</span>
-                      ) : null}
-                    </span>
+                      {def.secondaryText && (() => {
+                        const secondary = def.secondaryText(st);
+                        return secondary ? (
+                          <p className="font-mono-num text-[11px] text-[#9eb0a5]">
+                            {secondary}
+                          </p>
+                        ) : null;
+                      })()}
+                    </div>
                   </div>
                 </div>
               </div>

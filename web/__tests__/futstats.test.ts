@@ -1,6 +1,9 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import type { Match } from "../services/matches";
+import { buildMatchWritePayload, type CreateMatchRequest, type Match } from "../services/matches";
+import { isValidInviteToken, sanitizeInviteNextPath } from "../services/friends";
+import { buildFeedbackPayload, MAX_FEEDBACK_LENGTH } from "../services/feedback";
+import { translateError } from "../utils/errorTranslations";
 import {
   compareMatchDatesDesc,
   daysSinceMatchDate,
@@ -18,6 +21,7 @@ import {
 import {
   ACHIEVEMENT_DEFS,
   computeAchievements,
+  getAchievementRarityTheme,
   getActiveAchievementDefs,
 } from "../app/components/AchievementsView";
 
@@ -113,6 +117,36 @@ describe("match & password validations", () => {
       todayYmd: "2026-04-10",
     });
     assert.equal(valid.ok, true);
+
+    const missingOpponent = validateMatchConsistency({
+      date: "2026-04-10",
+      opponent: "   ",
+      goalsScored: 2,
+      goalsConceded: 1,
+      goals: 1,
+      assists: 0,
+      todayYmd: "2026-04-10",
+    });
+    assert.equal(missingOpponent.ok, false);
+    if (!missingOpponent.ok) {
+      assert.equal(missingOpponent.field, "opponent");
+      assert.match(missingOpponent.error, /Rival/i);
+    }
+
+    const missingDate = validateMatchConsistency({
+      date: "",
+      opponent: "Rival FC",
+      goalsScored: 2,
+      goalsConceded: 1,
+      goals: 1,
+      assists: 0,
+      todayYmd: "2026-04-10",
+    });
+    assert.equal(missingDate.ok, false);
+    if (!missingDate.ok) {
+      assert.equal(missingDate.field, "date");
+      assert.match(missingDate.error, /Fecha/i);
+    }
   });
 
   it("enforces 8-character mixed-case + number password policy", () => {
@@ -210,5 +244,141 @@ describe("stats & achievements calculations", () => {
     assert.equal(status.muralla.unlocked, false);
     assert.equal(status.leyendaArco.unlocked, false);
     assert.equal(status.dibuMode.unlocked, false);
+  });
+
+  it("tracks Messi 2012 current year progress alongside best historical year", () => {
+    const messiDef = ACHIEVEMENT_DEFS.find((d) => d.key === "messi91");
+    assert.ok(messiDef);
+    assert.equal(messiDef.description, "91 goles en un mismo año.");
+
+    // Locked: 72 goals in 2026, 2 goals in 2027 -> active progress is 2/91 (2%), best year is 2026 (72/91)
+    const inProgress = computeAchievements(
+      [
+        makeMatch({ id: "m1", date: "2026-05-10", goals: 72, goalsScored: 72 }),
+        makeMatch({ id: "m2", date: "2027-01-12", goals: 2, goalsScored: 2 }),
+      ],
+      2027,
+    );
+    assert.equal(inProgress.messi91.current, 2);
+    assert.equal(inProgress.messi91.unlocked, false);
+    assert.equal(inProgress.messi91.bestYear, 2026);
+    assert.equal(inProgress.messi91.bestValue, 72);
+    assert.equal(messiDef.valueText?.(inProgress.messi91), "Año actual (2027): 2 / 91");
+    assert.equal(messiDef.secondaryText?.(inProgress.messi91), "Mejor año (2026): 72 / 91");
+
+    // Unlocked in a past year: stays unlocked in 2027 and still shows 2027 progress
+    const unlockedPastYear = computeAchievements(
+      [
+        makeMatch({ id: "m3", date: "2024-02-01", goals: 40, goalsScored: 40 }),
+        makeMatch({ id: "m4", date: "2024-09-15", goals: 51, goalsScored: 51 }),
+        makeMatch({ id: "m5", date: "2027-01-10", goals: 5, goalsScored: 5 }),
+      ],
+      2027,
+    );
+    assert.equal(unlockedPastYear.messi91.current, 91);
+    assert.equal(unlockedPastYear.messi91.unlocked, true);
+    assert.equal(unlockedPastYear.messi91.unlockedAt, "2024-09-15");
+    assert.equal(messiDef.valueText?.(unlockedPastYear.messi91), "Mejor año (2024): 91 / 91");
+    assert.equal(messiDef.secondaryText?.(unlockedPastYear.messi91), "Año actual (2027): 5 / 91");
+
+    // Only current year matches: no redundant secondary line
+    const currentYearOnly = computeAchievements(
+      [makeMatch({ id: "m6", date: "2027-02-01", goals: 10, goalsScored: 10 })],
+      2027,
+    );
+    assert.equal(currentYearOnly.messi91.current, 10);
+    assert.equal(messiDef.valueText?.(currentYearOnly.messi91), "Año actual (2027): 10 / 91");
+    assert.equal(messiDef.secondaryText?.(currentYearOnly.messi91), null);
+  });
+
+  it("provides distinct gold Legendary, violet Epic, and emerald Common rarity themes and confetti palettes", () => {
+    const legendary = getAchievementRarityTheme("legendary");
+    const epic = getAchievementRarityTheme("epic");
+    const common = getAchievementRarityTheme(undefined);
+
+    assert.equal(legendary.badgeText, "★ Legendario");
+    assert.equal(legendary.isMultiBurst, true);
+    assert.ok(legendary.confettiColors.includes("#fbbf24"));
+    assert.ok(legendary.cardUnlockedClass.includes("amber"));
+    assert.ok(legendary.modalCardClass.includes("amber"));
+
+    assert.equal(epic.badgeText, "◆ Épico");
+    assert.equal(epic.isMultiBurst, true);
+    assert.ok(epic.confettiColors.includes("#a855f7"));
+    assert.ok(epic.cardUnlockedClass.includes("purple"));
+    assert.ok(epic.modalCardClass.includes("purple"));
+
+    assert.equal(common.badgeText, null);
+    assert.equal(common.isMultiBurst, false);
+    assert.ok(common.confettiColors.includes("#22c55e"));
+    assert.ok(common.cardUnlockedClass.includes("emerald"));
+  });
+});
+
+describe("security hardening helpers", () => {
+  it("blocks path traversal, open redirects, and query injection in invite redirect paths", () => {
+    assert.equal(sanitizeInviteNextPath("/invite/abc12345DEF_6789"), "/invite/abc12345DEF_6789");
+    assert.equal(sanitizeInviteNextPath("/invite/../reset-password"), "/");
+    assert.equal(sanitizeInviteNextPath("/invite/abc12345?evil=1"), "/");
+    assert.equal(sanitizeInviteNextPath("/invite/abc12345#frag"), "/");
+    assert.equal(sanitizeInviteNextPath("//evil.example/invite/abc12345"), "/");
+    assert.equal(sanitizeInviteNextPath("https://evil.example/invite/abc12345"), "/");
+    assert.equal(sanitizeInviteNextPath("/invite/short"), "/");
+    assert.equal(isValidInviteToken("abc12345DEF_6789"), true);
+    assert.equal(isValidInviteToken("../etc/passwd"), false);
+  });
+
+  it("allowlists and clamps match write payloads to prevent unexpected field injection", () => {
+    const forgedReq = {
+      date: "2026-05-01T12:00:00.000Z",
+      opponent: "  Rival Muy Largo ".repeat(6),
+      format: 7,
+      goals: 999,
+      assists: -3,
+      goalsScored: 150,
+      goalsConceded: -1,
+      result: 1,
+      is_mvp: true,
+      selfRating: 15,
+      matchType: "cup",
+      position: "gk",
+      saves: 80,
+      notes: "x".repeat(250),
+      id: "forged-id",
+      user_id: "other-user-id",
+      created_at: "1999-01-01",
+    } as unknown as CreateMatchRequest;
+
+    const { payload } = buildMatchWritePayload(forgedReq, true, true);
+    assert.equal("id" in payload, false);
+    assert.equal("user_id" in payload, false);
+    assert.equal("created_at" in payload, false);
+    assert.equal((payload.opponent as string).length <= 50, true);
+    assert.equal((payload.notes as string).length <= 100, true);
+    assert.equal(payload.goals, 50);
+    assert.equal(payload.assists, 0);
+    assert.equal(payload.goals_scored, 99);
+    assert.equal(payload.goals_conceded, 0);
+    assert.equal(payload.self_rating, 10);
+    assert.equal(payload.saves, 50);
+  });
+
+  it("validates feedback length/category and hides raw Postgres internals in error translation", () => {
+    assert.throws(() => buildFeedbackPayload({ kind: "ui", message: "   " }));
+    assert.throws(() =>
+      buildFeedbackPayload({ kind: "ui", message: "a".repeat(MAX_FEEDBACK_LENGTH + 1) }),
+    );
+    const clean = buildFeedbackPayload({
+      kind: "invalid" as unknown as "ui",
+      message: "  Gran app!  ",
+      page: "stats?foo=bar<script>",
+    });
+    assert.equal(clean.kind, "ui");
+    assert.equal(clean.message, "Gran app!");
+    assert.equal(clean.page, "statsfoobarscript");
+
+    const sanitizedErr = translateError('relation "public.matches" does not exist');
+    assert.equal(sanitizedErr.includes("relation"), false);
+    assert.match(translateError("Password should be at least 6 characters"), /8 caracteres/);
   });
 });

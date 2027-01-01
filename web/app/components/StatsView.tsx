@@ -421,7 +421,7 @@ export default function StatsView({
 
         {/* Collapsible Secondary Filters */}
         {filtersOpen && (
-          <div className="surface-card rounded-2xl p-3.5 sm:p-4 grid grid-cols-2 lg:grid-cols-4 gap-3">
+          <div className="surface-card rounded-2xl p-3.5 sm:p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
             <div>
               <label className="block text-xs font-medium text-[#8fa196] mb-1.5">
                 Competencia
@@ -580,7 +580,7 @@ export default function StatsView({
                     Equilibrio entre goleo, creación, resultados y constancia.
                   </p>
                 </div>
-                <div className="h-[240px] sm:h-[280px] flex-1 flex items-center justify-center mt-4">
+                <div className="relative w-full min-w-0 h-[240px] sm:h-[280px] flex-1 flex items-center justify-center mt-4">
                   <Radar
                     data={radarData}
                     options={{
@@ -741,7 +741,7 @@ export default function StatsView({
                   </div>
                 </div>
 
-                <div className="h-[220px] sm:h-[240px] flex-1">
+                <div className="relative w-full min-w-0 h-[220px] sm:h-[240px] flex-1">
                   <Line
                     data={contributionLineData}
                     options={{
@@ -777,7 +777,7 @@ export default function StatsView({
                     Todavía no tenés calificaciones registradas en este filtro.
                   </p>
                 ) : (
-                  <div className="h-[220px] sm:h-[240px] flex-1">
+                  <div className="relative w-full min-w-0 h-[220px] sm:h-[240px] flex-1">
                     <Line
                       data={ratingLineData.data}
                       options={{

@@ -20,7 +20,7 @@ export function translateError(errorMessage: string): string {
   }
 
   if (message.includes("password should be at least")) {
-    return "La contraseña debe tener al menos 6 caracteres.";
+    return "La contraseña debe tener al menos 8 caracteres.";
   }
 
   if (message.includes("password is too weak") || message.includes("weak password")) {
@@ -70,6 +70,10 @@ export function translateError(errorMessage: string): string {
     return "No se puede realizar esta operación debido a restricciones de datos.";
   }
 
+  if (message.includes("check constraint") || message.includes("violates check")) {
+    return "Uno de los datos ingresados no cumple el formato permitido.";
+  }
+
   if (message.includes("row level security") || message.includes("rls")) {
     return "No tienes permiso para realizar esta acción.";
   }
@@ -100,7 +104,14 @@ export function translateError(errorMessage: string): string {
     return "Error del servidor. Por favor intenta más tarde.";
   }
 
-  // Si no coincide con ningún patrón conocido, devolver el mensaje original
-  // pero limpiarlo un poco
+  // Evitar exponer detalles técnicos internos de PostgreSQL o PostgREST en la UI
+  if (
+    /\b(relation|column|schema|syntax error|pgrst\d+|postgres|pg_catalog|permission denied for)\b/i.test(
+      errorMessage,
+    )
+  ) {
+    return "No se pudo completar la operación. Intentá de nuevo en unos momentos.";
+  }
+
   return errorMessage;
 }
