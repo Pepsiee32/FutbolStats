@@ -7,9 +7,18 @@ import {
   type CompareSide,
   type FriendRow,
 } from "@/services/friends";
+import type { PlayerPosition } from "@/services/matches";
+import type { PreferredFoot } from "@/services/profile";
 import { fmtMatchDate } from "@/utils/dates";
+import {
+  computeCardFromAggregate,
+  defaultAvatarFromSeed,
+  type PlayerAvatarConfig,
+} from "@/utils/playerCard";
 import ConfirmDialog from "./ConfirmDialog";
 import { IconCheck, IconCopy, IconRefresh, IconTrash, IconUsers } from "./Icons";
+import PlayerAvatar from "./PlayerAvatar";
+import PlayerCard from "./PlayerCard";
 
 function perGame(total: number, played: number) {
   if (!played) return 0;
@@ -30,6 +39,9 @@ type FriendsPanelProps = {
   years: number[];
   myDisplayName: string;
   myJerseyNumber: string;
+  myPosition: PlayerPosition;
+  myPreferredFoot: PreferredFoot;
+  myAvatar: PlayerAvatarConfig;
   onGoProfile: () => void;
 };
 
@@ -37,10 +49,14 @@ export default function FriendsPanel({
   years,
   myDisplayName,
   myJerseyNumber,
+  myPosition,
+  myPreferredFoot,
+  myAvatar,
   onGoProfile,
 }: FriendsPanelProps) {
   const [setupMissing, setSetupMissing] = useState(false);
   const [remoteName, setRemoteName] = useState<string | null>(null);
+  const [compareView, setCompareView] = useState<"bars" | "cards">("bars");
   const [email, setEmail] = useState("");
   const [inviteUrl, setInviteUrl] = useState("");
   const [inviteExpiresAt, setInviteExpiresAt] = useState<string | null>(null);
@@ -242,6 +258,11 @@ export default function FriendsPanel({
   const myCompareLabel = effectiveName || mine?.display_name?.trim() || "Vos";
   const myJersey = formatJersey(myJerseyNumber || mine?.jersey_number);
   const friendJersey = formatJersey(theirs?.jersey_number || selected?.jersey_number);
+  const friendAvatar = selected
+    ? (theirs?.avatar_config ?? selected.avatar_config ?? defaultAvatarFromSeed(selected.user_id))
+    : null;
+  const myCardMetrics = mine ? computeCardFromAggregate(mine) : null;
+  const friendCardMetrics = theirs ? computeCardFromAggregate(theirs) : null;
 
   const comparisonMetrics =
     mine && theirs
@@ -346,19 +367,22 @@ export default function FriendsPanel({
         <div className="lg:col-span-5 space-y-6">
           {/* Unified Public Name banner -> links to Mi Perfil */}
           <div className="surface-card rounded-2xl px-5 py-4 flex items-center justify-between gap-3">
-            <div className="min-w-0">
-              <p className="text-xs text-[#7c8f84]">Tu nombre público</p>
-              <p className="text-sm font-semibold text-white truncate mt-0.5">
-                {effectiveName || "Sin apodo configurado"}
-                {effectiveName && myJersey && (
-                  <span className="font-mono-num text-emerald-400 ml-1.5">{myJersey}</span>
-                )}
-              </p>
+            <div className="flex items-center gap-3 min-w-0">
+              <PlayerAvatar config={myAvatar} size={42} showThemeRing />
+              <div className="min-w-0">
+                <p className="text-xs text-[#7c8f84]">Tu figurita pública</p>
+                <p className="text-sm font-semibold text-white truncate mt-0.5">
+                  {effectiveName || "Sin apodo configurado"}
+                  {effectiveName && myJersey && (
+                    <span className="font-mono-num text-emerald-400 ml-1.5">{myJersey}</span>
+                  )}
+                </p>
+              </div>
             </div>
             <button
               type="button"
               onClick={onGoProfile}
-              className="h-9 px-3 rounded-xl bg-white/[0.05] hover:bg-white/[0.1] text-xs font-semibold text-emerald-400 hover:text-emerald-300 transition-colors shrink-0"
+              className="h-9 px-3 rounded-xl bg-white/[0.05] hover:bg-white/[0.1] text-xs font-semibold text-emerald-400 hover:text-emerald-300 transition-colors shrink-0 cursor-pointer"
             >
               {effectiveName ? "Editar en Perfil" : "Configurar"}
             </button>
@@ -441,34 +465,40 @@ export default function FriendsPanel({
                 </span>
               </div>
               <ul className="divide-y divide-white/[0.06]">
-                {incoming.map((row) => (
-                  <li
-                    key={row.friendship_id}
-                    className="px-4 sm:px-5 py-3.5 flex flex-wrap items-center justify-between gap-2.5"
-                  >
-                    <span className="text-sm font-semibold text-white truncate min-w-0">
-                      {row.display_name}
-                    </span>
-                    <div className="flex items-center gap-2 shrink-0">
-                      <button
-                        type="button"
-                        disabled={busy}
-                        onClick={() => void onRespond(row.friendship_id, true)}
-                        className="h-9 px-3 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-black text-xs font-semibold transition-colors"
-                      >
-                        Aceptar
-                      </button>
-                      <button
-                        type="button"
-                        disabled={busy}
-                        onClick={() => void onRespond(row.friendship_id, false)}
-                        className="h-9 px-3 rounded-lg bg-white/5 hover:bg-red-500/15 text-[#c7d3cc] hover:text-red-300 text-xs font-semibold transition-colors"
-                      >
-                        Rechazar
-                      </button>
-                    </div>
-                  </li>
-                ))}
+                {incoming.map((row) => {
+                  const rowAvatar = row.avatar_config ?? defaultAvatarFromSeed(row.user_id);
+                  return (
+                    <li
+                      key={row.friendship_id}
+                      className="px-4 sm:px-5 py-3.5 flex flex-wrap items-center justify-between gap-2.5"
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <PlayerAvatar config={rowAvatar} size={34} showThemeRing />
+                        <span className="text-sm font-semibold text-white truncate min-w-0">
+                          {row.display_name}
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => void onRespond(row.friendship_id, true)}
+                          className="h-9 px-3 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-black text-xs font-semibold transition-colors cursor-pointer"
+                        >
+                          Aceptar
+                        </button>
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => void onRespond(row.friendship_id, false)}
+                          className="h-9 px-3 rounded-lg bg-white/5 hover:bg-red-500/15 text-[#c7d3cc] hover:text-red-300 text-xs font-semibold transition-colors cursor-pointer"
+                        >
+                          Rechazar
+                        </button>
+                      </div>
+                    </li>
+                  );
+                })}
               </ul>
             </div>
           )}
@@ -488,40 +518,44 @@ export default function FriendsPanel({
               <ul className="divide-y divide-white/[0.06]">
                 {accepted.map((row) => {
                   const active = selectedId === row.user_id;
+                  const rowAvatar = row.avatar_config ?? defaultAvatarFromSeed(row.user_id);
                   return (
                     <li
                       key={row.friendship_id}
-                      className={`flex items-center justify-between gap-2 px-5 py-3.5 transition-colors ${
+                      className={`flex items-center justify-between gap-2.5 px-4 sm:px-5 py-3 transition-colors ${
                         active ? "bg-emerald-500/[0.08]" : "hover:bg-white/[0.02]"
                       }`}
                     >
                       <button
                         type="button"
                         onClick={() => setSelectedId(row.user_id)}
-                        className="flex-1 min-w-0 text-left"
+                        className="flex-1 min-w-0 flex items-center gap-3 text-left cursor-pointer"
                       >
-                        <p
-                          className={`text-sm font-semibold truncate ${
-                            active ? "text-emerald-300" : "text-white"
-                          }`}
-                        >
-                          {row.display_name}
-                          {formatJersey(row.jersey_number) && (
-                            <span className="font-mono-num text-xs text-[#8fa196] ml-1.5">
-                              {formatJersey(row.jersey_number)}
-                            </span>
-                          )}
-                        </p>
-                        <p className="text-xs text-[#7c8f84] mt-0.5">
-                          {active ? "Comparando ahora" : "Tocá para comparar"}
-                        </p>
+                        <PlayerAvatar config={rowAvatar} size={38} showThemeRing />
+                        <div className="min-w-0">
+                          <p
+                            className={`text-sm font-semibold truncate ${
+                              active ? "text-emerald-300" : "text-white"
+                            }`}
+                          >
+                            {row.display_name}
+                            {formatJersey(row.jersey_number) && (
+                              <span className="font-mono-num text-xs text-[#8fa196] ml-1.5">
+                                {formatJersey(row.jersey_number)}
+                              </span>
+                            )}
+                          </p>
+                          <p className="text-xs text-[#7c8f84] mt-0.5">
+                            {active ? "Comparando ahora" : "Tocá para comparar"}
+                          </p>
+                        </div>
                       </button>
                       <button
                         type="button"
                         disabled={busy}
                         aria-label={`Quitar a ${row.display_name}`}
                         onClick={() => setFriendToDelete(row)}
-                        className="w-9 h-9 rounded-lg text-[#7c8f84] hover:text-red-400 hover:bg-red-500/10 flex items-center justify-center transition-colors shrink-0"
+                        className="w-9 h-9 rounded-lg text-[#7c8f84] hover:text-red-400 hover:bg-red-500/10 flex items-center justify-center transition-colors shrink-0 cursor-pointer"
                       >
                         <IconTrash size={14} />
                       </button>
@@ -529,27 +563,33 @@ export default function FriendsPanel({
                   );
                 })}
 
-                {outgoing.map((row) => (
-                  <li
-                    key={row.friendship_id}
-                    className="px-5 py-3.5 flex items-center justify-between gap-2"
-                  >
-                    <div className="min-w-0">
-                      <p className="text-sm font-medium text-[#c7d3cc] truncate">
-                        {row.display_name}
-                      </p>
-                      <p className="text-xs text-[#6f8277]">Solicitud enviada</p>
-                    </div>
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={() => setFriendToDelete(row)}
-                      className="text-xs font-semibold text-[#8fa196] hover:text-red-300 px-2 py-1"
+                {outgoing.map((row) => {
+                  const rowAvatar = row.avatar_config ?? defaultAvatarFromSeed(row.user_id);
+                  return (
+                    <li
+                      key={row.friendship_id}
+                      className="px-4 sm:px-5 py-3 flex items-center justify-between gap-2.5"
                     >
-                      Cancelar
-                    </button>
-                  </li>
-                ))}
+                      <div className="flex items-center gap-3 min-w-0">
+                        <PlayerAvatar config={rowAvatar} size={34} />
+                        <div className="min-w-0">
+                          <p className="text-sm font-medium text-[#c7d3cc] truncate">
+                            {row.display_name}
+                          </p>
+                          <p className="text-xs text-[#6f8277]">Solicitud enviada</p>
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => setFriendToDelete(row)}
+                        className="text-xs font-semibold text-[#8fa196] hover:text-red-300 px-2 py-1 cursor-pointer"
+                      >
+                        Cancelar
+                      </button>
+                    </li>
+                  );
+                })}
               </ul>
             )}
           </div>
@@ -650,95 +690,179 @@ export default function FriendsPanel({
 
               {!comparing && mine && theirs && (
                 <>
-                  {/* Top V-E-D Scoreboard */}
-                  <div className="grid grid-cols-2 gap-3 sm:gap-4 pb-5 sm:pb-6 border-b border-white/[0.08]">
-                    <div className="min-w-0">
-                      <p className="text-xs font-semibold text-[#8fa196] truncate">
-                        {myCompareLabel}
-                        {myJersey && (
-                          <span className="font-mono-num text-[#6f8277] ml-1">{myJersey}</span>
-                        )}
-                      </p>
-                      <p className="font-mono-num text-2xl sm:text-3xl font-bold text-white mt-1">
-                        {mine.win_rate.toFixed(0)}%
-                      </p>
-                      <p className="font-mono-num text-[11px] sm:text-xs text-[#7c8f84] mt-0.5">
-                        {mine.wins}V · {mine.draws}E · {mine.losses}D ({mine.played} PJ)
-                      </p>
+                  {/* Mode switch: Números | Figuritas */}
+                  <div className="flex items-center justify-between gap-3">
+                    <div
+                      role="tablist"
+                      aria-label="Modo de comparación"
+                      className="inline-flex items-center gap-1 p-1 rounded-xl bg-[#051a0d]/80 border border-white/[0.08]"
+                    >
+                      <button
+                        type="button"
+                        role="tab"
+                        aria-selected={compareView === "bars"}
+                        onClick={() => setCompareView("bars")}
+                        className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+                          compareView === "bars"
+                            ? "bg-emerald-500 text-black"
+                            : "text-[#8fa196] hover:text-white"
+                        }`}
+                      >
+                        Números
+                      </button>
+                      <button
+                        type="button"
+                        role="tab"
+                        aria-selected={compareView === "cards"}
+                        onClick={() => setCompareView("cards")}
+                        className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+                          compareView === "cards"
+                            ? "bg-emerald-500 text-black"
+                            : "text-[#8fa196] hover:text-white"
+                        }`}
+                      >
+                        Figuritas
+                      </button>
                     </div>
-                    <div className="text-right min-w-0">
-                      <p className="text-xs font-semibold text-[#8fa196] truncate">
-                        {selected.display_name}
-                        {friendJersey && (
-                          <span className="font-mono-num text-emerald-400/80 ml-1">
-                            {friendJersey}
-                          </span>
-                        )}
+                    {myCardMetrics && friendCardMetrics && (
+                      <p className="font-mono-num text-xs text-[#8fa196] hidden sm:block">
+                        OVR {myCardMetrics.ovr ?? "--"} vs {friendCardMetrics.ovr ?? "--"}
                       </p>
-                      <p className="font-mono-num text-2xl sm:text-3xl font-bold text-white mt-1">
-                        {theirs.win_rate.toFixed(0)}%
-                      </p>
-                      <p className="font-mono-num text-[11px] sm:text-xs text-[#7c8f84] mt-0.5">
-                        {theirs.wins}V · {theirs.draws}E · {theirs.losses}D ({theirs.played} PJ)
-                      </p>
-                    </div>
+                    )}
                   </div>
 
-                  {/* Comparative Bars */}
-                  <div className="space-y-4">
-                    {comparisonMetrics.map((m) => {
-                      const maxVal = Math.max(m.mine, m.theirs, 0.01);
-                      const mineWidth = Math.max(4, (m.mine / maxVal) * 100);
-                      const theirsWidth = Math.max(4, (m.theirs / maxVal) * 100);
-                      const mineAhead = m.compare && m.mine > m.theirs;
-                      const theirsAhead = m.compare && m.theirs > m.mine;
-
-                      return (
-                        <div key={m.label} className="space-y-1.5">
-                          <div className="grid grid-cols-[auto_1fr_auto] items-baseline gap-2 sm:gap-3">
-                            <span
-                              className={`font-mono-num text-xs sm:text-sm font-bold whitespace-nowrap ${
-                                mineAhead ? "text-emerald-400" : "text-white"
-                              }`}
-                            >
-                              {m.mine.toFixed(m.digits)}
-                              {m.suffix}
-                            </span>
-                            <span className="text-[11px] sm:text-xs font-medium text-[#8fa196] text-center leading-tight">
-                              {m.label}
-                            </span>
-                            <span
-                              className={`font-mono-num text-xs sm:text-sm font-bold text-right whitespace-nowrap ${
-                                theirsAhead ? "text-emerald-400" : "text-white"
-                              }`}
-                            >
-                              {m.theirs.toFixed(m.digits)}
-                              {m.suffix}
-                            </span>
-                          </div>
-
-                          <div className="grid grid-cols-2 gap-1.5 h-2">
-                            <div className="bg-white/[0.05] rounded-l-full overflow-hidden flex justify-end">
-                              <div
-                                className={`h-full rounded-l-full ${
-                                  mineAhead ? "bg-emerald-500" : "bg-[#55695f]"
-                                }`}
-                                style={{ width: `${m.mine === 0 ? 0 : mineWidth}%` }}
-                              />
-                            </div>
-                            <div className="bg-white/[0.05] rounded-r-full overflow-hidden">
-                              <div
-                                className={`h-full rounded-r-full ${
-                                  theirsAhead ? "bg-emerald-500" : "bg-[#55695f]"
-                                }`}
-                                style={{ width: `${m.theirs === 0 ? 0 : theirsWidth}%` }}
-                              />
-                            </div>
+                  {compareView === "cards" && friendAvatar && myCardMetrics && friendCardMetrics ? (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 pt-2 items-start">
+                      <div className="space-y-2 text-center">
+                        <PlayerCard
+                          displayName={myCompareLabel}
+                          jerseyNumber={myJerseyNumber || mine.jersey_number}
+                          position={mine.default_position ?? myPosition}
+                          preferredFoot={mine.preferred_foot ?? myPreferredFoot}
+                          avatar={myAvatar}
+                          metrics={myCardMetrics}
+                          compact
+                        />
+                      </div>
+                      <div className="space-y-2 text-center">
+                        <PlayerCard
+                          displayName={selected.display_name}
+                          jerseyNumber={theirs.jersey_number || selected.jersey_number}
+                          position={theirs.default_position ?? selected.default_position ?? "mid"}
+                          preferredFoot={theirs.preferred_foot ?? ""}
+                          avatar={friendAvatar}
+                          metrics={friendCardMetrics}
+                          compact
+                        />
+                      </div>
+                    </div>
+                  ) : (
+                    <>
+                      {/* Top V-E-D Scoreboard with Mini Avatars */}
+                      <div className="grid grid-cols-2 gap-3 sm:gap-4 pb-5 sm:pb-6 border-b border-white/[0.08]">
+                        <div className="min-w-0 flex items-center gap-3">
+                          <PlayerAvatar config={myAvatar} size={46} showThemeRing className="hidden sm:block" />
+                          <div className="min-w-0">
+                            <p className="text-xs font-semibold text-[#8fa196] truncate">
+                              {myCompareLabel}
+                              {myJersey && (
+                                <span className="font-mono-num text-[#6f8277] ml-1">{myJersey}</span>
+                              )}
+                            </p>
+                            <p className="font-mono-num text-2xl sm:text-3xl font-bold text-white mt-1">
+                              {mine.win_rate.toFixed(0)}%
+                            </p>
+                            <p className="font-mono-num text-[11px] sm:text-xs text-[#7c8f84] mt-0.5">
+                              {mine.wins}V · {mine.draws}E · {mine.losses}D ({mine.played} PJ)
+                            </p>
                           </div>
                         </div>
-                      );
-                    })}
-                  </div>
+
+                        <div className="min-w-0 flex items-center justify-end gap-3 text-right">
+                          <div className="min-w-0">
+                            <p className="text-xs font-semibold text-[#8fa196] truncate">
+                              {selected.display_name}
+                              {friendJersey && (
+                                <span className="font-mono-num text-emerald-400/80 ml-1">
+                                  {friendJersey}
+                                </span>
+                              )}
+                            </p>
+                            <p className="font-mono-num text-2xl sm:text-3xl font-bold text-white mt-1">
+                              {theirs.win_rate.toFixed(0)}%
+                            </p>
+                            <p className="font-mono-num text-[11px] sm:text-xs text-[#7c8f84] mt-0.5">
+                              {theirs.wins}V · {theirs.draws}E · {theirs.losses}D ({theirs.played} PJ)
+                            </p>
+                          </div>
+                          {friendAvatar && (
+                            <PlayerAvatar
+                              config={friendAvatar}
+                              size={46}
+                              showThemeRing
+                              className="hidden sm:block"
+                            />
+                          )}
+                        </div>
+                      </div>
+
+                      {/* Comparative Bars */}
+                      <div className="space-y-4">
+                        {comparisonMetrics.map((m) => {
+                          const maxVal = Math.max(m.mine, m.theirs, 0.01);
+                          const mineWidth = Math.max(4, (m.mine / maxVal) * 100);
+                          const theirsWidth = Math.max(4, (m.theirs / maxVal) * 100);
+                          const mineAhead = m.compare && m.mine > m.theirs;
+                          const theirsAhead = m.compare && m.theirs > m.mine;
+
+                          return (
+                            <div key={m.label} className="space-y-1.5">
+                              <div className="grid grid-cols-[auto_1fr_auto] items-baseline gap-2 sm:gap-3">
+                                <span
+                                  className={`font-mono-num text-xs sm:text-sm font-bold whitespace-nowrap ${
+                                    mineAhead ? "text-emerald-400" : "text-white"
+                                  }`}
+                                >
+                                  {m.mine.toFixed(m.digits)}
+                                  {m.suffix}
+                                </span>
+                                <span className="text-[11px] sm:text-xs font-medium text-[#8fa196] text-center leading-tight">
+                                  {m.label}
+                                </span>
+                                <span
+                                  className={`font-mono-num text-xs sm:text-sm font-bold text-right whitespace-nowrap ${
+                                    theirsAhead ? "text-emerald-400" : "text-white"
+                                  }`}
+                                >
+                                  {m.theirs.toFixed(m.digits)}
+                                  {m.suffix}
+                                </span>
+                              </div>
+
+                              <div className="grid grid-cols-2 gap-1.5 h-2">
+                                <div className="bg-white/[0.05] rounded-l-full overflow-hidden flex justify-end">
+                                  <div
+                                    className={`h-full rounded-l-full ${
+                                      mineAhead ? "bg-emerald-500" : "bg-[#55695f]"
+                                    }`}
+                                    style={{ width: `${m.mine === 0 ? 0 : mineWidth}%` }}
+                                  />
+                                </div>
+                                <div className="bg-white/[0.05] rounded-r-full overflow-hidden">
+                                  <div
+                                    className={`h-full rounded-r-full ${
+                                      theirsAhead ? "bg-emerald-500" : "bg-[#55695f]"
+                                    }`}
+                                    style={{ width: `${m.theirs === 0 ? 0 : theirsWidth}%` }}
+                                  />
+                                </div>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </>
+                  )}
                 </>
               )}
             </div>

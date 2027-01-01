@@ -20,6 +20,7 @@ import {
   type PlayerPosition,
 } from "@/services/matches";
 import { compareMatchDatesDesc, getMatchYear } from "@/utils/dates";
+import ActivityHeatmap from "./ActivityHeatmap";
 import PositionVenueStats from "./PositionVenueStats";
 import { IconFilter } from "./Icons";
 
@@ -722,64 +723,29 @@ export default function StatsView({
             </div>
           )}
 
-          {/* SUBTAB 2: EVOLUCION (2 clean charts instead of 3) */}
+          {/* SUBTAB 2: EVOLUCION (2 clean charts + annual activity heatmap) */}
           {subTab === "evolucion" && (
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-stretch">
-              <div className="surface-card rounded-2xl p-4 sm:p-6 flex flex-col">
-                <div className="flex flex-wrap items-baseline justify-between gap-2 mb-4">
-                  <div>
-                    <h3 className="text-sm font-semibold text-white">
-                      Goles y asistencias
-                    </h3>
-                    <p className="text-xs text-[#7c8f84] mt-0.5">
-                      Últimos {recent12.length} partidos registrados.
-                    </p>
+            <div className="space-y-6">
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-stretch">
+                <div className="surface-card rounded-2xl p-4 sm:p-6 flex flex-col">
+                  <div className="flex flex-wrap items-baseline justify-between gap-2 mb-4">
+                    <div>
+                      <h3 className="text-sm font-semibold text-white">
+                        Goles y asistencias
+                      </h3>
+                      <p className="text-xs text-[#7c8f84] mt-0.5">
+                        Últimos {recent12.length} partidos registrados.
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-3 text-xs font-semibold">
+                      <span className="text-emerald-400">Goles</span>
+                      <span className="text-sky-400">Asistencias</span>
+                    </div>
                   </div>
-                  <div className="flex items-center gap-3 text-xs font-semibold">
-                    <span className="text-emerald-400">Goles</span>
-                    <span className="text-sky-400">Asistencias</span>
-                  </div>
-                </div>
 
-                <div className="relative w-full min-w-0 h-[220px] sm:h-[240px] flex-1">
-                  <Line
-                    data={contributionLineData}
-                    options={{
-                      responsive: true,
-                      maintainAspectRatio: false,
-                      plugins: { legend: { display: false } },
-                      scales: {
-                        x: {
-                          grid: { display: false },
-                          ticks: { color: "#7c8f84", font: { size: 11 } },
-                        },
-                        y: {
-                          beginAtZero: true,
-                          ticks: { stepSize: 1, color: "#7c8f84", font: { size: 11 } },
-                          grid: { color: "rgba(255,255,255,0.06)" },
-                        },
-                      },
-                    }}
-                  />
-                </div>
-              </div>
-
-              <div className="surface-card rounded-2xl p-4 sm:p-6 flex flex-col">
-                <div className="mb-4">
-                  <h3 className="text-sm font-semibold text-white">Calificación partido a partido</h3>
-                  <p className="text-xs text-[#7c8f84] mt-0.5">
-                    Tu puntuación personal (1–10) en los últimos encuentros.
-                  </p>
-                </div>
-
-                {!ratingLineData.hasData ? (
-                  <p className="text-sm text-[#8fa196] py-8">
-                    Todavía no tenés calificaciones registradas en este filtro.
-                  </p>
-                ) : (
                   <div className="relative w-full min-w-0 h-[220px] sm:h-[240px] flex-1">
                     <Line
-                      data={ratingLineData.data}
+                      data={contributionLineData}
                       options={{
                         responsive: true,
                         maintainAspectRatio: false,
@@ -790,8 +756,7 @@ export default function StatsView({
                             ticks: { color: "#7c8f84", font: { size: 11 } },
                           },
                           y: {
-                            min: 1,
-                            max: 10,
+                            beginAtZero: true,
                             ticks: { stepSize: 1, color: "#7c8f84", font: { size: 11 } },
                             grid: { color: "rgba(255,255,255,0.06)" },
                           },
@@ -799,8 +764,54 @@ export default function StatsView({
                       }}
                     />
                   </div>
-                )}
+                </div>
+
+                <div className="surface-card rounded-2xl p-4 sm:p-6 flex flex-col">
+                  <div className="mb-4">
+                    <h3 className="text-sm font-semibold text-white">Calificación partido a partido</h3>
+                    <p className="text-xs text-[#7c8f84] mt-0.5">
+                      Tu puntuación personal (1–10) en los últimos encuentros.
+                    </p>
+                  </div>
+
+                  {!ratingLineData.hasData ? (
+                    <p className="text-sm text-[#8fa196] py-8">
+                      Todavía no tenés calificaciones registradas en este filtro.
+                    </p>
+                  ) : (
+                    <div className="relative w-full min-w-0 h-[220px] sm:h-[240px] flex-1">
+                      <Line
+                        data={ratingLineData.data}
+                        options={{
+                          responsive: true,
+                          maintainAspectRatio: false,
+                          plugins: { legend: { display: false } },
+                          scales: {
+                            x: {
+                              grid: { display: false },
+                              ticks: { color: "#7c8f84", font: { size: 11 } },
+                            },
+                            y: {
+                              min: 1,
+                              max: 10,
+                              ticks: { stepSize: 1, color: "#7c8f84", font: { size: 11 } },
+                              grid: { color: "rgba(255,255,255,0.06)" },
+                            },
+                          },
+                        }}
+                      />
+                    </div>
+                  )}
+                </div>
               </div>
+
+              <ActivityHeatmap
+                matches={filtered}
+                seasonFilter={seasonFilter}
+                seasonYears={seasonYears}
+                fmtDate={fmtDate}
+                ratingColor={ratingColor}
+              />
             </div>
           )}
 

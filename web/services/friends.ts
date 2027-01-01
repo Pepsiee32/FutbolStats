@@ -1,11 +1,16 @@
 import { supabase } from "@/lib/supabase";
+import type { PlayerPosition } from "@/services/matches";
+import type { PreferredFoot } from "@/services/profile";
 import { translateError } from "@/utils/errorTranslations";
+import { sanitizeAvatarConfig, type PlayerAvatarConfig } from "@/utils/playerCard";
 
 export type FriendRow = {
   friendship_id: string;
   user_id: string;
   display_name: string;
   jersey_number?: string | null;
+  default_position?: PlayerPosition | null;
+  avatar_config?: PlayerAvatarConfig | null;
   status: "pending" | "accepted";
   incoming: boolean;
 };
@@ -32,6 +37,10 @@ export type CompareSide = {
   side: "me" | "friend";
   display_name: string | null;
   jersey_number?: string | null;
+  default_position?: PlayerPosition | null;
+  preferred_foot?: PreferredFoot | null;
+  avatar_config?: PlayerAvatarConfig | null;
+  avg_rating?: number | null;
   played: number;
   wins: number;
   draws: number;
@@ -85,6 +94,21 @@ function num(value: unknown) {
   return Number.isFinite(n) ? n : 0;
 }
 
+function parseOptionalPosition(val: unknown): PlayerPosition | null {
+  if (val === "gk" || val === "def" || val === "mid" || val === "fwd") return val;
+  return null;
+}
+
+function parseOptionalFoot(val: unknown): PreferredFoot | null {
+  if (val === "right" || val === "left" || val === "both") return val;
+  return null;
+}
+
+function parseOptionalAvatar(val: unknown): PlayerAvatarConfig | null {
+  if (!val || typeof val !== "object" || Array.isArray(val)) return null;
+  return sanitizeAvatarConfig(val);
+}
+
 export const friendsApi = {
   myName: async (): Promise<string | null> => {
     const { data, error } = await supabase.rpc("my_display_name");
@@ -104,6 +128,8 @@ export const friendsApi = {
     return ((data as FriendRow[] | null) ?? []).map((row) => ({
       ...row,
       jersey_number: typeof row.jersey_number === "string" ? row.jersey_number : null,
+      default_position: parseOptionalPosition(row.default_position),
+      avatar_config: parseOptionalAvatar(row.avatar_config),
       incoming: Boolean(row.incoming),
       status: row.status === "accepted" ? "accepted" : "pending",
     }));
@@ -230,6 +256,15 @@ export const friendsApi = {
       side: row.side === "friend" ? "friend" : "me",
       display_name: row.display_name,
       jersey_number: typeof row.jersey_number === "string" ? row.jersey_number : null,
+      default_position: parseOptionalPosition(row.default_position),
+      preferred_foot: parseOptionalFoot(row.preferred_foot),
+      avatar_config: parseOptionalAvatar(row.avatar_config),
+      avg_rating:
+        typeof row.avg_rating === "number" && Number.isFinite(row.avg_rating)
+          ? row.avg_rating
+          : row.avg_rating !== null && row.avg_rating !== undefined && Number.isFinite(Number(row.avg_rating))
+            ? Number(row.avg_rating)
+            : null,
       played: num(row.played),
       wins: num(row.wins),
       draws: num(row.draws),

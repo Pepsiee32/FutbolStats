@@ -2,6 +2,11 @@ import { supabase } from "@/lib/supabase";
 import { friendsApi, SETUP_ERROR } from "@/services/friends";
 import type { MatchType, PlayerPosition } from "@/services/matches";
 import { translateError } from "@/utils/errorTranslations";
+import {
+  DEFAULT_AVATAR_CONFIG,
+  sanitizeAvatarConfig,
+  type PlayerAvatarConfig,
+} from "@/utils/playerCard";
 
 export type PreferredFoot = "right" | "left" | "both" | "";
 
@@ -13,6 +18,7 @@ export type UserProfilePrefs = {
   defaultMatchType: MatchType;
   defaultPosition: PlayerPosition;
   defaultOpponent: string;
+  avatar: PlayerAvatarConfig;
 };
 
 export const DEFAULT_PROFILE_PREFS: UserProfilePrefs = {
@@ -23,6 +29,7 @@ export const DEFAULT_PROFILE_PREFS: UserProfilePrefs = {
   defaultMatchType: "friendly",
   defaultPosition: "mid",
   defaultOpponent: "",
+  avatar: { ...DEFAULT_AVATAR_CONFIG },
 };
 
 function sanitizePrefs(raw: Partial<UserProfilePrefs> | null | undefined): UserProfilePrefs {
@@ -58,17 +65,18 @@ function sanitizePrefs(raw: Partial<UserProfilePrefs> | null | undefined): UserP
         : "mid",
     defaultOpponent:
       typeof parsed.defaultOpponent === "string" ? parsed.defaultOpponent.trim().slice(0, 50) : "",
+    avatar: sanitizeAvatarConfig(parsed.avatar),
   };
 }
 
 export function loadLocalProfilePrefs(userId: string): UserProfilePrefs {
-  if (typeof window === "undefined") return { ...DEFAULT_PROFILE_PREFS };
+  if (typeof window === "undefined") return { ...DEFAULT_PROFILE_PREFS, avatar: { ...DEFAULT_AVATAR_CONFIG } };
   try {
     const raw = window.localStorage.getItem(`futstats:profile:${userId}`);
-    if (!raw) return { ...DEFAULT_PROFILE_PREFS };
+    if (!raw) return { ...DEFAULT_PROFILE_PREFS, avatar: { ...DEFAULT_AVATAR_CONFIG } };
     return sanitizePrefs(JSON.parse(raw) as Partial<UserProfilePrefs>);
   } catch {
-    return { ...DEFAULT_PROFILE_PREFS };
+    return { ...DEFAULT_PROFILE_PREFS, avatar: { ...DEFAULT_AVATAR_CONFIG } };
   }
 }
 
@@ -117,6 +125,7 @@ type RemoteProfileRow = {
   default_position: string | null;
   default_opponent: string | null;
   saved_rivals?: string[] | null;
+  avatar_config?: unknown;
 };
 
 export type LoadedProfile = {
@@ -133,6 +142,9 @@ export const profileApi = {
     const { data, error } = await supabase.rpc("get_my_profile");
     if (!error && Array.isArray(data) && data.length > 0) {
       const row = data[0] as RemoteProfileRow;
+      const remoteHasAvatar = Boolean(
+        row.avatar_config && typeof row.avatar_config === "object" && !Array.isArray(row.avatar_config),
+      );
       const remotePrefs = sanitizePrefs({
         displayName: row.display_name ?? "",
         jerseyNumber: row.jersey_number ?? "",
@@ -141,6 +153,9 @@ export const profileApi = {
         defaultMatchType: (row.default_match_type ?? "friendly") as MatchType,
         defaultPosition: (row.default_position ?? "mid") as PlayerPosition,
         defaultOpponent: row.default_opponent ?? "",
+        avatar: remoteHasAvatar
+          ? sanitizeAvatarConfig(row.avatar_config, localPrefs.avatar)
+          : localPrefs.avatar,
       });
 
       const remoteRivals = Array.isArray(row.saved_rivals)
@@ -193,7 +208,7 @@ export const profileApi = {
       displayName: next.displayName.trim().replace(/\s+/g, " "),
     });
 
-    const { data, error } = await supabase.rpc("update_my_profile", {
+    const baseArgs = {
       p_display_name: clean.displayName || null,
       p_jersey_number: clean.jerseyNumber,
       p_preferred_foot: clean.preferredFoot,
@@ -201,10 +216,28 @@ export const profileApi = {
       p_default_match_type: clean.defaultMatchType,
       p_default_position: clean.defaultPosition,
       p_default_opponent: clean.defaultOpponent,
+    };
+
+    // Try migration 012 RPC signature (with p_avatar_config) first
+    let { data, error } = await supabase.rpc("update_my_profile", {
+      ...baseArgs,
+      p_avatar_config: clean.avatar,
     });
+
+    // Backward-compatible fallback when migration 012 hasn't been executed yet
+    if (error && isMissingRpc(error)) {
+      const legacyRes = await supabase.rpc("update_my_profile", baseArgs);
+      data = legacyRes.data;
+      error = legacyRes.error;
+    }
 
     if (!error) {
       const row = Array.isArray(data) && data.length > 0 ? (data[0] as RemoteProfileRow) : null;
+      const remoteHasAvatar = Boolean(
+        row?.avatar_config &&
+          typeof row.avatar_config === "object" &&
+          !Array.isArray(row.avatar_config),
+      );
       const saved = row
         ? sanitizePrefs({
             displayName: row.display_name ?? "",
@@ -214,6 +247,9 @@ export const profileApi = {
             defaultMatchType: (row.default_match_type ?? clean.defaultMatchType) as MatchType,
             defaultPosition: (row.default_position ?? clean.defaultPosition) as PlayerPosition,
             defaultOpponent: row.default_opponent ?? "",
+            avatar: remoteHasAvatar
+              ? sanitizeAvatarConfig(row.avatar_config, clean.avatar)
+              : clean.avatar,
           })
         : clean;
       saveLocalProfilePrefs(userId, saved);

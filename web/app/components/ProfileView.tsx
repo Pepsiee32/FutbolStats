@@ -16,9 +16,13 @@ import {
   type UserProfilePrefs,
 } from "@/services/profile";
 import { validatePasswordStrength } from "@/utils/stats";
+import { computeCardFromMatches, type PlayerAvatarConfig } from "@/utils/playerCard";
+import AvatarCustomizerModal from "./AvatarCustomizerModal";
 import ConfirmDialog from "./ConfirmDialog";
+import PlayerCard from "./PlayerCard";
 import {
   IconCheck,
+  IconEdit,
   IconEye,
   IconEyeOff,
   IconLock,
@@ -93,6 +97,8 @@ export default function ProfileView({
   const [draft, setDraft] = useState<UserProfilePrefs>(prefs);
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
+  const [avatarModalOpen, setAvatarModalOpen] = useState(false);
+  const [savingAvatar, setSavingAvatar] = useState(false);
 
   // Change password state
   const [pwOpen, setPwOpen] = useState(false);
@@ -122,6 +128,27 @@ export default function ProfileView({
       mvps,
     };
   }, [items]);
+
+  const cardMetrics = useMemo(
+    () => computeCardFromMatches(items, draft.defaultPosition, unlockedAchievements),
+    [items, draft.defaultPosition, unlockedAchievements],
+  );
+
+  async function handleSaveAvatar(nextAvatar: PlayerAvatarConfig) {
+    if (savingAvatar) return;
+    setSavingAvatar(true);
+    try {
+      const base = prefs.displayName.trim() ? prefs : draft;
+      const result = await onSavePrefs({ ...base, avatar: nextAvatar });
+      setDraft((prev) => ({ ...prev, avatar: result.prefs.avatar }));
+      setAvatarModalOpen(false);
+      onToast("success", "Figurita guardada");
+    } catch (err: unknown) {
+      onToast("error", errorMessage(err, "No se pudo guardar tu figurita"));
+    } finally {
+      setSavingAvatar(false);
+    }
+  }
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -247,26 +274,35 @@ export default function ProfileView({
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        {/* Player Card Summary */}
+        {/* Player Collectible Card & Career Summary */}
         <div className="lg:col-span-5 lg:col-start-1 lg:row-start-1 surface-card rounded-2xl p-5 sm:p-6 space-y-5">
-          <div className="flex items-start justify-between gap-3">
+          <div className="flex items-center justify-between gap-2">
             <div className="min-w-0">
-              <p className="text-xs font-medium text-emerald-400">Ficha de jugador</p>
-              <h3 className="font-display text-3xl font-bold text-white truncate mt-0.5">
-                {displayTitle}
-              </h3>
+              <p className="text-xs font-semibold text-emerald-400">Tu figurita</p>
               <p className="text-xs text-[#8fa196] truncate mt-0.5">{email}</p>
             </div>
-            {draft.jerseyNumber && (
-              <div className="w-12 h-12 rounded-xl bg-emerald-500/15 border border-emerald-500/40 flex items-center justify-center shrink-0">
-                <span className="font-mono-num text-xl font-bold text-emerald-400">
-                  #{draft.jerseyNumber}
-                </span>
-              </div>
-            )}
+            <button
+              type="button"
+              onClick={() => setAvatarModalOpen(true)}
+              className="h-10 px-3.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-black text-xs font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <IconEdit size={14} />
+              <span>Personalizar</span>
+            </button>
           </div>
 
-          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-[#c7d3cc] pt-3 border-t border-white/[0.08]">
+          <PlayerCard
+            displayName={displayTitle}
+            jerseyNumber={draft.jerseyNumber}
+            position={draft.defaultPosition}
+            preferredFoot={draft.preferredFoot}
+            avatar={draft.avatar}
+            metrics={cardMetrics}
+            showDownloadButton
+            onDownloadError={(msg) => onToast("error", msg)}
+          />
+
+          <div className="flex flex-wrap items-center justify-center gap-x-2.5 gap-y-1 text-xs text-[#c7d3cc] pt-3 border-t border-white/[0.08]">
             <span>
               {draft.defaultPosition ? positionLabel(draft.defaultPosition) : "Sin posición fija"}
             </span>
@@ -658,6 +694,20 @@ export default function ProfileView({
           </div>
         </div>
       </div>
+
+      <AvatarCustomizerModal
+        key={avatarModalOpen ? "open" : "closed"}
+        open={avatarModalOpen}
+        initialAvatar={draft.avatar}
+        displayName={displayTitle}
+        jerseyNumber={draft.jerseyNumber}
+        position={draft.defaultPosition}
+        preferredFoot={draft.preferredFoot}
+        metrics={cardMetrics}
+        saving={savingAvatar}
+        onClose={() => setAvatarModalOpen(false)}
+        onSave={handleSaveAvatar}
+      />
 
       <ConfirmDialog
         open={deleteDialogOpen}

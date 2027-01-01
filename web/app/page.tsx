@@ -40,6 +40,7 @@ import ProfileView from "./components/ProfileView";
 import ProfileOnboarding from "./components/ProfileOnboarding";
 import EditMatchModal from "./components/EditMatchModal";
 import FeedbackModal from "./components/FeedbackModal";
+import PlayerAvatar from "./components/PlayerAvatar";
 import {
   IconChart,
   IconHistory,
@@ -49,7 +50,6 @@ import {
   IconPlus,
   IconRivals,
   IconTrophy,
-  IconUser,
   IconUsers,
 } from "./components/Icons";
 
@@ -782,12 +782,7 @@ export default function HomePage() {
             }`}
           >
             <span className="flex items-center gap-2.5 min-w-0">
-              <IconUser
-                size={17}
-                className={
-                  tab === "perfil" ? "text-emerald-400 shrink-0" : "text-[#7c9486] shrink-0"
-                }
-              />
+              <PlayerAvatar config={profilePrefs.avatar} size={32} showThemeRing />
               <span className="min-w-0">
                 <span className="block text-xs font-semibold truncate">
                   {profilePrefs.displayName || "Mi Perfil"}
@@ -845,13 +840,13 @@ export default function HomePage() {
             aria-label="Mi Perfil"
             aria-current={tab === "perfil" ? "page" : undefined}
             onClick={() => navigateTab("perfil")}
-            className={`w-10 h-10 rounded-xl flex items-center justify-center transition-colors ${
+            className={`w-10 h-10 rounded-full flex items-center justify-center transition-colors ${
               tab === "perfil"
-                ? "bg-emerald-500/20 text-emerald-300 border border-emerald-500/40"
-                : "bg-white/[0.06] text-[#c7d3cc] hover:text-white"
+                ? "ring-2 ring-emerald-400"
+                : "hover:opacity-90"
             }`}
           >
-            <IconUser size={16} />
+            <PlayerAvatar config={profilePrefs.avatar} size={36} showThemeRing={tab !== "perfil"} />
           </button>
         </div>
       </header>
@@ -1001,6 +996,9 @@ export default function HomePage() {
                   years={seasonYears}
                   myDisplayName={profilePrefs.displayName}
                   myJerseyNumber={profilePrefs.jerseyNumber}
+                  myPosition={profilePrefs.defaultPosition}
+                  myPreferredFoot={profilePrefs.preferredFoot}
+                  myAvatar={profilePrefs.avatar}
                   onGoProfile={() => navigateTab("perfil")}
                 />
               )}

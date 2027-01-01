@@ -13,6 +13,17 @@ import {
   monthGroupLabel,
   toStableIsoDate,
 } from "../utils/dates";
+import { buildActivityHeatmap, formatWeekdayEs } from "../utils/activityHeatmap";
+import {
+  AVATAR_PRESETS,
+  computeCardFromAggregate,
+  computeCardFromMatches,
+  DEFAULT_AVATAR_CONFIG,
+  defaultAvatarFromSeed,
+  getUnlockedCardThemes,
+  randomAvatarConfig,
+  sanitizeAvatarConfig,
+} from "../utils/playerCard";
 import {
   computeMatchSummary,
   validateMatchConsistency,
@@ -380,5 +391,159 @@ describe("security hardening helpers", () => {
     const sanitizedErr = translateError('relation "public.matches" does not exist');
     assert.equal(sanitizedErr.includes("relation"), false);
     assert.match(translateError("Password should be at least 6 characters"), /8 caracteres/);
+  });
+});
+
+describe("annual activity heatmap", () => {
+  it("builds exact full-year calendar grids (365/366 days) aligned Mon–Sun and tracks todayWeekIndex", () => {
+    const leap = buildActivityHeatmap([], 2024, "2026-06-01");
+    const leapInRange = leap.weeks.flat().filter((d) => d.inRange);
+    assert.equal(leapInRange.length, 366);
+    assert.equal(leap.year, 2024);
+    assert.equal(leap.startYmd, "2024-01-01");
+    assert.equal(leap.endYmd, "2024-12-31");
+    assert.equal(leap.todayWeekIndex, null);
+    assert.equal(leap.weeks.every((w) => w.length === 7), true);
+    assert.equal(leap.monthLabels[0]?.label, "Ene");
+
+    const regular = buildActivityHeatmap([], 2026, "2026-06-01");
+    const regularInRange = regular.weeks.flat().filter((d) => d.inRange);
+    assert.equal(regularInRange.length, 365);
+    assert.equal(typeof regular.todayWeekIndex, "number");
+    assert.ok((regular.todayWeekIndex ?? -1) > 18 && (regular.todayWeekIndex ?? 99) < 25);
+    const todayCell = regularInRange.find((d) => d.dateYmd === "2026-06-01");
+    const futureCell = regularInRange.find((d) => d.dateYmd === "2026-06-02");
+    assert.equal(todayCell?.isToday, true);
+    assert.equal(todayCell?.isFuture, false);
+    assert.equal(futureCell?.isFuture, true);
+
+    const janFirst = buildActivityHeatmap([], 2027, "2027-01-01");
+    assert.equal(janFirst.todayWeekIndex, 0);
+  });
+
+  it("aggregates multi-match days, mixed results, MVP flags, and weekly consistency streaks", () => {
+    // 2026-05-07 (Thu), 2026-05-14 (Thu), 2026-05-21 (Thu x2 mixed), 2026-05-28 (Thu)
+    const matches: Match[] = [
+      makeMatch({ id: "h0", date: "2025-12-28T12:00:00.000Z", result: 1, goals: 5, assists: 0 }),
+      makeMatch({ id: "h1", date: "2026-05-07T12:00:00.000Z", result: 1, goals: 2, assists: 1 }),
+      makeMatch({ id: "h2", date: "2026-05-14T12:00:00.000Z", result: 1, goals: 0, assists: 0 }),
+      makeMatch({ id: "h3", date: "2026-05-21T12:00:00.000Z", result: 1, goals: 3, assists: 2, isMvp: true }),
+      makeMatch({ id: "h4", date: "2026-05-21T12:00:00.000Z", result: -1, goals: 0, assists: 0 }),
+      makeMatch({ id: "h5", date: "2026-05-28T12:00:00.000Z", result: 0, goals: 1, assists: 0 }),
+    ];
+
+    const data = buildActivityHeatmap(matches, 2026, "2026-06-01");
+    assert.equal(data.summary.totalMatches, 5);
+    assert.equal(data.summary.activeDays, 4);
+    assert.equal(data.summary.activeWeeks, 4);
+    assert.equal(data.summary.bestWeekStreak, 4);
+    // Today is Monday 2026-06-01 (no match yet this week), previous 4 weeks all active -> streak stays 4
+    assert.equal(data.summary.currentWeekStreak, 4);
+    assert.equal(data.summary.favoriteWeekday?.label, "Jueves");
+    assert.equal(data.summary.favoriteWeekday?.pct, 100);
+    assert.equal(data.summary.busiestMonth?.label, "Mayo");
+    assert.equal(data.summary.busiestMonth?.count, 5);
+    assert.equal(data.summary.latestActiveDate, "2026-05-28");
+    assert.equal(formatWeekdayEs("2026-05-21"), "Jueves");
+
+    const doubleDay = data.weeks.flat().find((d) => d.dateYmd === "2026-05-21");
+    assert.ok(doubleDay);
+    assert.equal(doubleDay.count, 2);
+    assert.equal(doubleDay.resultTone, "mixed");
+    assert.equal(doubleDay.hasMvp, true);
+    assert.equal(doubleDay.intensityLevel, 4); // 5 G+A
+
+    const quietDay = data.weeks.flat().find((d) => d.dateYmd === "2026-05-14");
+    assert.equal(quietDay?.resultTone, "win");
+    assert.equal(quietDay?.intensityLevel, 1); // played with 0 G+A
+  });
+});
+
+describe("player avatar & collectible card", () => {
+  it("sanitizes untrusted avatar payloads against strict allowlists and provides deterministic fallbacks", () => {
+    const clean = sanitizeAvatarConfig({
+      skinTone: "tan",
+      hairStyle: "<script>alert(1)</script>",
+      hairColor: "bleached",
+      jerseyPattern: "sash",
+      jerseyPrimary: "white",
+      jerseySecondary: "red",
+      cardTheme: "legend",
+      extraField: "injected",
+    });
+
+    assert.equal(clean.skinTone, "tan");
+    assert.equal(clean.hairStyle, DEFAULT_AVATAR_CONFIG.hairStyle);
+    assert.equal(clean.hairColor, "bleached");
+    assert.equal(clean.jerseyPattern, "sash");
+    assert.equal(clean.cardTheme, "legend");
+    assert.equal("extraField" in clean, false);
+
+    assert.equal(AVATAR_PRESETS.length, 6);
+    assert.deepEqual(defaultAvatarFromSeed("user-abc"), defaultAvatarFromSeed("user-abc"));
+
+    const rnd = randomAvatarConfig("gold", () => 0.42);
+    assert.equal(rnd.cardTheme, "gold");
+    assert.notEqual(rnd.jerseyPrimary, rnd.jerseySecondary);
+  });
+
+  it("computes outfield/goalkeeper OVR, 6 real attributes, and unlockable card themes", () => {
+    const empty = computeCardFromMatches([], "mid", 0);
+    assert.equal(empty.ovr, null);
+    assert.deepEqual(empty.unlockedThemes, ["emerald", "bronze"]);
+
+    const outfieldMatches: Match[] = Array.from({ length: 16 }, (_, idx) =>
+      makeMatch({
+        id: `c-${idx}`,
+        date: `2026-03-${String(idx + 1).padStart(2, "0")}`,
+        result: idx % 4 === 0 ? 0 : 1,
+        goals: 2,
+        assists: 1,
+        selfRating: 8,
+        isMvp: idx % 3 === 0,
+      }),
+    );
+
+    const outfieldCard = computeCardFromMatches(outfieldMatches, "fwd", 12);
+    assert.ok(outfieldCard.ovr !== null && outfieldCard.ovr >= 80 && outfieldCard.ovr <= 99);
+    assert.deepEqual(
+      outfieldCard.stats.map((s) => s.code),
+      ["GOL", "ASI", "VIC", "PUN", "MVP", "RAC"],
+    );
+    assert.equal(outfieldCard.unlockedThemes.includes("gold"), true);
+
+    const gkMatches: Match[] = Array.from({ length: 6 }, (_, idx) =>
+      makeMatch({
+        id: `gk-${idx}`,
+        date: `2026-04-0${idx + 1}`,
+        position: "gk",
+        saves: 8,
+        goalsScored: 2,
+        goalsConceded: idx < 4 ? 0 : 1,
+        result: 1,
+        selfRating: 9,
+      }),
+    );
+    const gkCard = computeCardFromMatches(gkMatches, "gk", 6);
+    assert.deepEqual(
+      gkCard.stats.map((s) => s.code),
+      ["ATA", "CER", "VIC", "PUN", "MVP", "RAC"],
+    );
+    assert.ok(gkCard.ovr !== null && gkCard.ovr >= 82);
+
+    const aggCard = computeCardFromAggregate({
+      played: 10,
+      wins: 7,
+      draws: 1,
+      losses: 2,
+      win_rate: 70,
+      goals: 12,
+      assists: 6,
+      mvps: 3,
+      streak: 3,
+      avg_rating: 8.1,
+    });
+    assert.ok(aggCard.ovr !== null && aggCard.ovr >= 75 && aggCard.ovr <= 99);
+    assert.equal(getUnlockedCardThemes(92, 42, 22).includes("legend"), true);
   });
 });
