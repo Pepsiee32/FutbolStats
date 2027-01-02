@@ -190,42 +190,68 @@ export default function HomePage() {
   const [profileVersion, setProfileVersion] = useState(0);
   const [loadedProfileUserId, setLoadedProfileUserId] = useState<string | null>(null);
 
-  // Sync tab navigation with URL (?tab=...&section=...) so Back/Forward & reload work naturally
-  const navigateTab = useCallback((nextTab: TabId) => {
-    setTabState(nextTab);
-    if (typeof window !== "undefined") {
-      const url = new URL(window.location.href);
-      if (nextTab === "inicio") {
-        url.searchParams.delete("tab");
-      } else {
-        url.searchParams.set("tab", nextTab);
-      }
-      if (nextTab !== "perfil") {
-        url.searchParams.delete("section");
-      }
-      if (url.toString() !== window.location.href) {
-        window.history.pushState({ tab: nextTab }, "", url.toString());
-      }
-    }
+  const scrollPageToTop = useCallback((smooth: boolean) => {
+    if (typeof window === "undefined") return;
+    const prefersReduced =
+      typeof window.matchMedia === "function" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    window.scrollTo({
+      top: 0,
+      behavior: smooth && !prefersReduced ? "smooth" : "auto",
+    });
   }, []);
 
-  const navigateProfileSection = useCallback((nextSection: ProfileSectionId) => {
-    setTabState("perfil");
-    setProfileSection(nextSection);
-    if (typeof window !== "undefined") {
-      const url = new URL(window.location.href);
-      url.searchParams.set("tab", "perfil");
-      if (nextSection === "figurita") {
-        url.searchParams.delete("section");
-      } else {
-        url.searchParams.set("section", nextSection);
+  // Sync tab navigation with URL (?tab=...&section=...) so Back/Forward & reload work naturally
+  const navigateTab = useCallback(
+    (nextTab: TabId) => {
+      if (nextTab === tab) {
+        scrollPageToTop(true);
+        return;
       }
-      if (url.toString() !== window.location.href) {
-        window.history.pushState({ tab: "perfil", section: nextSection }, "", url.toString());
+      setTabState(nextTab);
+      if (typeof window !== "undefined") {
+        const url = new URL(window.location.href);
+        if (nextTab === "inicio") {
+          url.searchParams.delete("tab");
+        } else {
+          url.searchParams.set("tab", nextTab);
+        }
+        if (nextTab !== "perfil") {
+          url.searchParams.delete("section");
+        }
+        if (url.toString() !== window.location.href) {
+          window.history.pushState({ tab: nextTab }, "", url.toString());
+        }
       }
-      window.scrollTo({ top: 0 });
-    }
-  }, []);
+      scrollPageToTop(false);
+    },
+    [tab, scrollPageToTop],
+  );
+
+  const navigateProfileSection = useCallback(
+    (nextSection: ProfileSectionId) => {
+      if (tab === "perfil" && nextSection === profileSection) {
+        scrollPageToTop(true);
+        return;
+      }
+      setTabState("perfil");
+      setProfileSection(nextSection);
+      if (typeof window !== "undefined") {
+        const url = new URL(window.location.href);
+        url.searchParams.set("tab", "perfil");
+        if (nextSection === "figurita") {
+          url.searchParams.delete("section");
+        } else {
+          url.searchParams.set("section", nextSection);
+        }
+        if (url.toString() !== window.location.href) {
+          window.history.pushState({ tab: "perfil", section: nextSection }, "", url.toString());
+        }
+      }
+      scrollPageToTop(false);
+    },
+    [tab, profileSection, scrollPageToTop],
+  );
 
   useEffect(() => {
     const onPopState = () => {
@@ -886,7 +912,7 @@ export default function HomePage() {
     : null;
 
   return (
-    <div className="min-h-screen text-[#f4f8f5] overflow-x-hidden">
+    <div className="min-h-screen text-[#f4f8f5] overflow-x-clip">
       {/* Desktop Left Sidebar */}
       <aside className="hidden lg:flex lg:flex-col lg:fixed lg:inset-y-0 lg:left-0 lg:w-60 bg-[#041d0f]/80 backdrop-blur-md border-r border-white/[0.11] z-30">
         <div className="px-5 pt-6 pb-5">
@@ -976,8 +1002,8 @@ export default function HomePage() {
         </div>
       </aside>
 
-      {/* Mobile Compact Sticky Header */}
-      <header className="lg:hidden sticky top-0 z-30 h-14 px-3.5 bg-[#041d0f]/85 backdrop-blur-md border-b border-white/[0.11] flex items-center justify-between gap-2">
+      {/* Mobile Compact Fixed Header */}
+      <header className="lg:hidden fixed top-0 inset-x-0 z-40 h-14 px-3.5 bg-[#041d0f]/92 backdrop-blur-md border-b border-white/[0.11] flex items-center justify-between gap-2">
         <button
           type="button"
           onClick={() => navigateTab("inicio")}
@@ -1011,7 +1037,7 @@ export default function HomePage() {
       </header>
 
       {/* Main Content Shell */}
-      <div className="lg:pl-60 min-h-screen flex flex-col">
+      <div className="pt-14 lg:pt-0 lg:pl-60 min-h-screen flex flex-col">
         <main className="flex-1 w-full max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pt-5 sm:pt-8 pb-28 lg:pb-12">
           {loadingMatches ? (
             <div className="surface-card rounded-2xl p-10 text-center">
