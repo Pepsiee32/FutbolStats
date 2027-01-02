@@ -530,9 +530,14 @@ export function positionShortCode(pos?: PlayerPosition | null): string {
   }
 }
 
+export function isRareCardTheme(id: CardThemeId): boolean {
+  return id === "gold" || id === "epic" || id === "legend";
+}
+
 export type PlayerCardStat = {
   code: string;
   label: string;
+  shortHint: string;
   value: number;
 };
 
@@ -554,6 +559,19 @@ export type PlayerCardMetrics = {
 
 function clampStat(val: number, min = 50, max = 90): number {
   return Math.max(min, Math.min(max, Math.round(val)));
+}
+
+/**
+ * Combines performance rating (base 71, up to 89) with a gradual Bayesian
+ * confidence curve and a +0..+3 consistency bonus for matches played.
+ * Prevents 3–5 match hot streaks from outranking active veterans while keeping
+ * 80+ easy to maintain and strictly capping OVR at 90.
+ */
+function finalizeOvr(rawOvr: number, played: number): number {
+  const confidence = played / (played + 8);
+  const expBonus = Math.min(1, Math.sqrt(played / 45)) * 3;
+  const blended = 75 * (1 - confidence) + rawOvr * confidence + expBonus;
+  return clampStat(blended, 68, 90);
 }
 
 export function getUnlockedCardThemes(
@@ -593,20 +611,20 @@ export function computeCardFromMatches(
       winRate: 0,
       stats: isGk
         ? [
-            { code: "ATA", label: "Atajadas", value: 0 },
-            { code: "CER", label: "Arco en 0", value: 0 },
-            { code: "VIC", label: "Victorias", value: 0 },
-            { code: "PUN", label: "Puntaje", value: 0 },
-            { code: "MVP", label: "Premios MVP", value: 0 },
-            { code: "RAC", label: "Mejor racha", value: 0 },
+            { code: "ATA", label: "Atajadas (atajadas/PJ)", shortHint: "Atajadas/PJ", value: 0 },
+            { code: "MUR", label: "Muro (arcos en cero)", shortHint: "Arcos en cero", value: 0 },
+            { code: "FIG", label: "Figura (premios MVP)", shortHint: "Premios MVP", value: 0 },
+            { code: "SOL", label: "Solidez (% sin perder)", shortHint: "% sin perder", value: 0 },
+            { code: "MEN", label: "Mentalidad (victorias y racha)", shortHint: "Victorias y racha", value: 0 },
+            { code: "EXP", label: "Experiencia (partidos jugados)", shortHint: "Partidos jugados", value: 0 },
           ]
         : [
-            { code: "GOL", label: "Goles", value: 0 },
-            { code: "ASI", label: "Asistencias", value: 0 },
-            { code: "VIC", label: "Victorias", value: 0 },
-            { code: "PUN", label: "Puntaje", value: 0 },
-            { code: "MVP", label: "Premios MVP", value: 0 },
-            { code: "RAC", label: "Mejor racha", value: 0 },
+            { code: "TIR", label: "Tiro (goles/PJ)", shortHint: "Goles/PJ", value: 0 },
+            { code: "PAS", label: "Pase (asistencias/PJ)", shortHint: "Asist./PJ", value: 0 },
+            { code: "FIG", label: "Figura (premios MVP)", shortHint: "Premios MVP", value: 0 },
+            { code: "SOL", label: "Solidez (% sin perder)", shortHint: "% sin perder", value: 0 },
+            { code: "MEN", label: "Mentalidad (victorias y racha)", shortHint: "Victorias y racha", value: 0 },
+            { code: "EXP", label: "Experiencia (partidos jugados)", shortHint: "Partidos jugados", value: 0 },
           ],
       unlockedThemes: getUnlockedCardThemes(null, 0, unlockedAchievements),
       recommendedTheme: "emerald",
@@ -614,6 +632,7 @@ export function computeCardFromMatches(
   }
 
   let wins = 0;
+  let draws = 0;
   let goals = 0;
   let assists = 0;
   let mvps = 0;
@@ -625,6 +644,7 @@ export function computeCardFromMatches(
 
   for (const m of matches) {
     if (m.result === 1) wins++;
+    else if (m.result === 0) draws++;
     goals += m.goals ?? 0;
     assists += m.assists ?? 0;
     if (m.isMvp || m.is_mvp) mvps++;
@@ -655,6 +675,7 @@ export function computeCardFromMatches(
   }
 
   const winRate = (wins / played) * 100;
+  const unbeatenRate = (wins + draws) / played;
   const avgRating = ratingCount > 0 ? ratingSum / ratingCount : 7.0;
   const gpg = goals / played;
   const apg = assists / played;
@@ -663,56 +684,67 @@ export function computeCardFromMatches(
   const savesPg = savesMatches > 0 ? savesTotal / savesMatches : 0;
 
   const isGk = position === "gk";
+  const isDef = position === "def";
 
-  const vicStat = clampStat(60 + winRate * 0.3);
-  const punStat = clampStat(45 + avgRating * 4.5);
-  const mvpStat = clampStat(60 + Math.min(1, mvpRate * 1.4) * 30);
-  const racStat = clampStat(60 + Math.min(1, bestWinStreak / 8) * 30);
+  const decStat = clampStat(60 + Math.min(1, mvpRate * 1.4) * 30);
+  const menStat = clampStat(58 + (winRate / 100) * 20 + Math.min(1, bestWinStreak / 7) * 12);
+  const expStat = clampStat(55 + Math.min(1, Math.sqrt(played / 50)) * 35);
 
   let stats: PlayerCardMetrics["stats"];
   let rawOvr: number;
 
   if (isGk) {
     const ataStat = clampStat(60 + Math.min(1, savesPg / 9) * 30);
-    const cerStat = clampStat(58 + Math.min(1, cleanRate * 1.45) * 32);
+    const murStat = clampStat(58 + Math.min(1, cleanRate * 1.45) * 32);
+    const solStat = clampStat(58 + unbeatenRate * 32);
     stats = [
-      { code: "ATA", label: "Atajadas", value: ataStat },
-      { code: "CER", label: "Arco en 0", value: cerStat },
-      { code: "VIC", label: "Victorias", value: vicStat },
-      { code: "PUN", label: "Puntaje", value: punStat },
-      { code: "MVP", label: "Premios MVP", value: mvpStat },
-      { code: "RAC", label: "Mejor racha", value: racStat },
+      { code: "ATA", label: "Atajadas (atajadas/PJ)", shortHint: "Atajadas/PJ", value: ataStat },
+      { code: "MUR", label: "Muro (arcos en cero)", shortHint: "Arcos en cero", value: murStat },
+      { code: "FIG", label: "Figura (premios MVP)", shortHint: "Premios MVP", value: decStat },
+      { code: "SOL", label: "Solidez (% sin perder)", shortHint: "% sin perder", value: solStat },
+      { code: "MEN", label: "Mentalidad (victorias y racha)", shortHint: "Victorias y racha", value: menStat },
+      { code: "EXP", label: "Experiencia (partidos jugados)", shortHint: "Partidos jugados", value: expStat },
     ];
     rawOvr =
-      72 +
+      71 +
       (winRate / 100) * 6.5 +
       ((avgRating - 4) / 6) * 5.5 +
       Math.min(1, cleanRate * 1.3) * 2.5 +
       Math.min(1, savesPg / 8) * 2.0 +
       Math.min(1, mvpRate * 1.5) * 1.5;
   } else {
-    const golStat = clampStat(58 + Math.min(1, gpg / 2.2) * 32);
-    const asiStat = clampStat(58 + Math.min(1, apg / 1.5) * 32);
+    const tirStat = clampStat(58 + Math.min(1, gpg / 2.2) * 32);
+    const pasStat = clampStat(58 + Math.min(1, apg / 1.5) * 32);
+    const solStat = clampStat(56 + unbeatenRate * 26 + Math.min(1, cleanRate * 1.8) * 8);
     stats = [
-      { code: "GOL", label: "Goles", value: golStat },
-      { code: "ASI", label: "Asistencias", value: asiStat },
-      { code: "VIC", label: "Victorias", value: vicStat },
-      { code: "PUN", label: "Puntaje", value: punStat },
-      { code: "MVP", label: "Premios MVP", value: mvpStat },
-      { code: "RAC", label: "Mejor racha", value: racStat },
+      { code: "TIR", label: "Tiro (goles/PJ)", shortHint: "Goles/PJ", value: tirStat },
+      { code: "PAS", label: "Pase (asistencias/PJ)", shortHint: "Asist./PJ", value: pasStat },
+      { code: "FIG", label: "Figura (premios MVP)", shortHint: "Premios MVP", value: decStat },
+      { code: "SOL", label: "Solidez (% sin perder)", shortHint: "% sin perder", value: solStat },
+      { code: "MEN", label: "Mentalidad (victorias y racha)", shortHint: "Victorias y racha", value: menStat },
+      { code: "EXP", label: "Experiencia (partidos jugados)", shortHint: "Partidos jugados", value: expStat },
     ];
     const impactPg = gpg + apg * 0.7;
-    rawOvr =
-      72 +
-      (winRate / 100) * 6.5 +
-      ((avgRating - 4) / 6) * 5.5 +
-      Math.min(1, impactPg / 2.2) * 4.0 +
-      Math.min(1, mvpRate * 1.5) * 2.0;
+    if (isDef) {
+      rawOvr =
+        71 +
+        (winRate / 100) * 6.0 +
+        ((avgRating - 4) / 6) * 5.5 +
+        unbeatenRate * 2.5 +
+        Math.min(1, cleanRate * 1.6) * 1.5 +
+        Math.min(1, impactPg / 1.8) * 1.0 +
+        Math.min(1, mvpRate * 1.5) * 1.5;
+    } else {
+      rawOvr =
+        71 +
+        (winRate / 100) * 6.5 +
+        ((avgRating - 4) / 6) * 5.5 +
+        Math.min(1, impactPg / 2.2) * 4.0 +
+        Math.min(1, mvpRate * 1.5) * 2.0;
+    }
   }
 
-  // Smooth sample-size confidence so 1 match cannot hit 90 OVR immediately
-  const confidence = Math.min(1, played / 5);
-  const ovr = clampStat(76 * (1 - confidence) + rawOvr * confidence, 68, 90);
+  const ovr = finalizeOvr(rawOvr, played);
   const unlockedThemes = getUnlockedCardThemes(ovr, played, unlockedAchievements);
   const recommendedTheme = unlockedThemes[unlockedThemes.length - 1] ?? "emerald";
 
@@ -764,6 +796,7 @@ export function computeCardFromAggregate(
   }
 
   const winRate = agg.win_rate;
+  const unbeatenRate = Math.min(1, Math.max(0, (agg.wins + agg.draws) / played));
   const gpg = agg.goals / played;
   const apg = agg.assists / played;
   const mvpRate = agg.mvps / played;
@@ -780,54 +813,66 @@ export function computeCardFromAggregate(
         ? Math.min(9.2, 6.2 + (winRate / 100) * 1.5 + Math.min(1.5, cleanRate * 1.2 + (savesPg / 8) * 0.7))
         : Math.min(9.2, 6.2 + (winRate / 100) * 1.6 + Math.min(1.4, (gpg + apg * 0.6) * 0.55));
 
-  const vicStat = clampStat(60 + winRate * 0.3);
-  const punStat = clampStat(45 + avgRating * 4.5);
-  const mvpStat = clampStat(60 + Math.min(1, mvpRate * 1.4) * 30);
-  const racStat = clampStat(60 + Math.min(1, agg.streak / 6) * 30);
+  const isDef = position === "def";
+  const decStat = clampStat(60 + Math.min(1, mvpRate * 1.4) * 30);
+  const menStat = clampStat(58 + (winRate / 100) * 20 + Math.min(1, agg.streak / 7) * 12);
+  const expStat = clampStat(55 + Math.min(1, Math.sqrt(played / 50)) * 35);
 
   let stats: PlayerCardMetrics["stats"];
   let rawOvr: number;
 
   if (isGk) {
     const ataStat = clampStat(60 + Math.min(1, savesPg / 9) * 30);
-    const cerStat = clampStat(58 + Math.min(1, cleanRate * 1.45) * 32);
+    const murStat = clampStat(58 + Math.min(1, cleanRate * 1.45) * 32);
+    const solStat = clampStat(58 + unbeatenRate * 32);
     stats = [
-      { code: "ATA", label: "Atajadas", value: ataStat },
-      { code: "CER", label: "Arco en 0", value: cerStat },
-      { code: "VIC", label: "Victorias", value: vicStat },
-      { code: "PUN", label: "Puntaje", value: punStat },
-      { code: "MVP", label: "Premios MVP", value: mvpStat },
-      { code: "RAC", label: "Racha", value: racStat },
+      { code: "ATA", label: "Atajadas (atajadas/PJ)", shortHint: "Atajadas/PJ", value: ataStat },
+      { code: "MUR", label: "Muro (arcos en cero)", shortHint: "Arcos en cero", value: murStat },
+      { code: "FIG", label: "Figura (premios MVP)", shortHint: "Premios MVP", value: decStat },
+      { code: "SOL", label: "Solidez (% sin perder)", shortHint: "% sin perder", value: solStat },
+      { code: "MEN", label: "Mentalidad (victorias y racha)", shortHint: "Victorias y racha", value: menStat },
+      { code: "EXP", label: "Experiencia (partidos jugados)", shortHint: "Partidos jugados", value: expStat },
     ];
     rawOvr =
-      72 +
+      71 +
       (winRate / 100) * 6.5 +
       ((avgRating - 4) / 6) * 5.5 +
       Math.min(1, cleanRate * 1.3) * 2.5 +
       Math.min(1, savesPg / 8) * 2.0 +
       Math.min(1, mvpRate * 1.5) * 1.5;
   } else {
-    const golStat = clampStat(58 + Math.min(1, gpg / 2.2) * 32);
-    const asiStat = clampStat(58 + Math.min(1, apg / 1.5) * 32);
+    const tirStat = clampStat(58 + Math.min(1, gpg / 2.2) * 32);
+    const pasStat = clampStat(58 + Math.min(1, apg / 1.5) * 32);
+    const solStat = clampStat(56 + unbeatenRate * 26 + Math.min(1, cleanRate * 1.8) * 8);
     stats = [
-      { code: "GOL", label: "Goles", value: golStat },
-      { code: "ASI", label: "Asistencias", value: asiStat },
-      { code: "VIC", label: "Victorias", value: vicStat },
-      { code: "PUN", label: "Puntaje", value: punStat },
-      { code: "MVP", label: "Premios MVP", value: mvpStat },
-      { code: "RAC", label: "Racha", value: racStat },
+      { code: "TIR", label: "Tiro (goles/PJ)", shortHint: "Goles/PJ", value: tirStat },
+      { code: "PAS", label: "Pase (asistencias/PJ)", shortHint: "Asist./PJ", value: pasStat },
+      { code: "FIG", label: "Figura (premios MVP)", shortHint: "Premios MVP", value: decStat },
+      { code: "SOL", label: "Solidez (% sin perder)", shortHint: "% sin perder", value: solStat },
+      { code: "MEN", label: "Mentalidad (victorias y racha)", shortHint: "Victorias y racha", value: menStat },
+      { code: "EXP", label: "Experiencia (partidos jugados)", shortHint: "Partidos jugados", value: expStat },
     ];
     const impactPg = gpg + apg * 0.7;
-    rawOvr =
-      72 +
-      (winRate / 100) * 6.5 +
-      ((avgRating - 4) / 6) * 5.5 +
-      Math.min(1, impactPg / 2.2) * 4.0 +
-      Math.min(1, mvpRate * 1.5) * 2.0;
+    if (isDef) {
+      rawOvr =
+        71 +
+        (winRate / 100) * 6.0 +
+        ((avgRating - 4) / 6) * 5.5 +
+        unbeatenRate * 2.5 +
+        Math.min(1, cleanRate * 1.6) * 1.5 +
+        Math.min(1, impactPg / 1.8) * 1.0 +
+        Math.min(1, mvpRate * 1.5) * 1.5;
+    } else {
+      rawOvr =
+        71 +
+        (winRate / 100) * 6.5 +
+        ((avgRating - 4) / 6) * 5.5 +
+        Math.min(1, impactPg / 2.2) * 4.0 +
+        Math.min(1, mvpRate * 1.5) * 2.0;
+    }
   }
 
-  const confidence = Math.min(1, played / 5);
-  const ovr = clampStat(76 * (1 - confidence) + rawOvr * confidence, 68, 90);
+  const ovr = finalizeOvr(rawOvr, played);
   const unlockedThemes = getUnlockedCardThemes(ovr, played, 0);
 
   return {

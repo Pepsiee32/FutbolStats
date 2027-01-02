@@ -22,9 +22,11 @@ import ConfirmDialog from "./ConfirmDialog";
 import PlayerCard from "./PlayerCard";
 import {
   IconCheck,
+  IconChevronDown,
   IconEdit,
   IconEye,
   IconEyeOff,
+  IconInfo,
   IconLock,
   IconLogOut,
   IconMessage,
@@ -71,7 +73,7 @@ type ProfileViewProps = {
 const POSITIONS: Array<{ value: PlayerPosition; label: string }> = [
   { value: "gk", label: "Arquero" },
   { value: "def", label: "Defensor" },
-  { value: "mid", label: "Medio" },
+  { value: "mid", label: "Mediocampista" },
   { value: "fwd", label: "Delantero" },
 ];
 
@@ -99,6 +101,7 @@ export default function ProfileView({
   const [formError, setFormError] = useState<string | null>(null);
   const [avatarModalOpen, setAvatarModalOpen] = useState(false);
   const [savingAvatar, setSavingAvatar] = useState(false);
+  const [cardInfoOpen, setCardInfoOpen] = useState(false);
 
   // Change password state
   const [pwOpen, setPwOpen] = useState(false);
@@ -299,6 +302,118 @@ export default function ProfileView({
             avatar={draft.avatar}
             metrics={cardMetrics}
           />
+
+          <div className="flex flex-col items-center">
+            <button
+              type="button"
+              onClick={() => setCardInfoOpen((prev) => !prev)}
+              aria-expanded={cardInfoOpen}
+              aria-controls="card-formula-explanation"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium text-[#9eb0a5] hover:text-white hover:bg-white/[0.05] transition-colors cursor-pointer"
+            >
+              <IconInfo size={14} className="text-emerald-400" />
+              <span>¿Cómo se calcula?</span>
+              <IconChevronDown
+                size={14}
+                className={`transition-transform duration-200 ${cardInfoOpen ? "rotate-180" : ""}`}
+              />
+            </button>
+
+            {cardInfoOpen && (
+              <div
+                id="card-formula-explanation"
+                className="mt-2.5 w-full rounded-xl bg-[#04140b]/90 border border-white/[0.08] p-4 space-y-3.5 text-xs text-[#b7c7bd] leading-relaxed animate-in"
+              >
+                <div>
+                  <p className="font-semibold text-white">Media general (máximo 90)</p>
+                  <p className="mt-1">
+                    Se calcula con tus partidos registrados y se adapta a tu posición:
+                  </p>
+                  <ul className="mt-1.5 space-y-1 pl-3.5 list-disc marker:text-emerald-400/70">
+                    <li>
+                      <span className="text-[#e3ede7] font-medium">
+                        Delanteros y mediocampistas:
+                      </span>{" "}
+                      victorias, puntaje promedio, goles, asistencias y premios MVP.
+                    </li>
+                    <li>
+                      <span className="text-[#e3ede7] font-medium">Defensores:</span> victorias,
+                      puntaje promedio, partidos sin perder, arcos en cero y MVP.
+                    </li>
+                    <li>
+                      <span className="text-[#e3ede7] font-medium">Arqueros:</span> victorias,
+                      puntaje promedio, atajadas, arcos en cero y MVP.
+                    </li>
+                  </ul>
+                </div>
+
+                <div className="pt-2.5 border-t border-white/[0.06]">
+                  <p className="font-semibold text-white">Trayectoria y constancia</p>
+                  <p className="mt-1">
+                    Quienes recién arrancan tienen una media más moderada hasta juntar rodaje. A
+                    medida que cargás más partidos, tu media se consolida y suma un bonus por
+                    constancia: jugar y registrar siempre te beneficia.
+                  </p>
+                </div>
+
+                <div className="pt-2.5 border-t border-white/[0.06]">
+                  <p className="font-semibold text-white">Los 6 atributos (hasta 90)</p>
+                  <dl className="mt-1.5 space-y-1.5">
+                    <div className="flex items-baseline gap-2">
+                      <dt className="font-display font-bold tracking-wider text-emerald-400 shrink-0 w-20 whitespace-nowrap">
+                        TIR / ATA
+                      </dt>
+                      <dd>Goles por partido (o atajadas por partido en arqueros).</dd>
+                    </div>
+                    <div className="flex items-baseline gap-2">
+                      <dt className="font-display font-bold tracking-wider text-emerald-400 shrink-0 w-20 whitespace-nowrap">
+                        PAS / MUR
+                      </dt>
+                      <dd>Asistencias por partido (o arcos en cero en arqueros).</dd>
+                    </div>
+                    <div className="flex items-baseline gap-2">
+                      <dt className="font-display font-bold tracking-wider text-emerald-400 shrink-0 w-20 whitespace-nowrap">
+                        FIG
+                      </dt>
+                      <dd>Frecuencia de premios MVP.</dd>
+                    </div>
+                    <div className="flex items-baseline gap-2">
+                      <dt className="font-display font-bold tracking-wider text-emerald-400 shrink-0 w-20 whitespace-nowrap">
+                        SOL
+                      </dt>
+                      <dd>Porcentaje de partidos sin perder.</dd>
+                    </div>
+                    <div className="flex items-baseline gap-2">
+                      <dt className="font-display font-bold tracking-wider text-emerald-400 shrink-0 w-20 whitespace-nowrap">
+                        MEN
+                      </dt>
+                      <dd>Victorias y mejor racha.</dd>
+                    </div>
+                    <div className="flex items-baseline gap-2">
+                      <dt className="font-display font-bold tracking-wider text-emerald-400 shrink-0 w-20 whitespace-nowrap">
+                        EXP
+                      </dt>
+                      <dd>Experiencia por cantidad de partidos jugados.</dd>
+                    </div>
+                  </dl>
+                </div>
+
+                <div className="pt-2.5 border-t border-white/[0.06]">
+                  <p className="font-semibold text-white">Diseños de carta</p>
+                  <p className="mt-1">
+                    <span className="text-[#e3ede7] font-medium">FutStats</span> y{" "}
+                    <span className="text-[#e3ede7] font-medium">Bronce</span> vienen
+                    desbloqueadas desde el inicio.{" "}
+                    <span className="text-[#e3ede7] font-medium">
+                      Plata, Oro, Épica y Leyenda
+                    </span>{" "}
+                    se destraban automáticamente al sumar partidos, subir tu media o conseguir
+                    logros.
+                  </p>
+                </div>
+              </div>
+            )}
+          </div>
 
           <div className="flex flex-wrap items-center justify-center gap-x-2.5 gap-y-1 text-xs text-[#c7d3cc] pt-3 border-t border-white/[0.08]">
             <span>

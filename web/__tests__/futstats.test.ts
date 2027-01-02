@@ -506,34 +506,48 @@ describe("player avatar & collectible card", () => {
     );
 
     const outfieldCard = computeCardFromMatches(outfieldMatches, "fwd", 12);
-    assert.ok(outfieldCard.ovr !== null && outfieldCard.ovr >= 82 && outfieldCard.ovr <= 90);
+    assert.ok(outfieldCard.ovr !== null && outfieldCard.ovr >= 80 && outfieldCard.ovr <= 90);
     assert.ok(outfieldCard.stats.every((s) => s.value >= 50 && s.value <= 90));
     assert.deepEqual(
       outfieldCard.stats.map((s) => s.code),
-      ["GOL", "ASI", "VIC", "PUN", "MVP", "RAC"],
+      ["TIR", "PAS", "FIG", "SOL", "MEN", "EXP"],
     );
     assert.equal(outfieldCard.unlockedThemes.includes("gold"), true);
 
-    // Regular ~45% win-rate player should comfortably maintain ~80 OVR
-    const regularCard = computeCardFromAggregate({
-      played: 20,
-      wins: 9,
-      draws: 3,
-      losses: 8,
+    // Active 60-match regular (~45% wins) comfortably maintains 80+ and stays ahead of a 4-match rookie hot streak
+    const regularVeteran = computeCardFromAggregate({
+      played: 60,
+      wins: 27,
+      draws: 9,
+      losses: 24,
       win_rate: 45,
-      goals: 12,
-      assists: 8,
-      mvps: 2,
-      streak: 3,
+      goals: 36,
+      assists: 24,
+      mvps: 6,
+      streak: 4,
       avg_rating: 7.0,
     });
-    assert.ok(regularCard.ovr !== null && regularCard.ovr >= 79 && regularCard.ovr <= 82);
+    const hotStreakRookie = computeCardFromAggregate({
+      played: 4,
+      wins: 4,
+      draws: 0,
+      losses: 0,
+      win_rate: 100,
+      goals: 8,
+      assists: 4,
+      mvps: 2,
+      streak: 4,
+      avg_rating: 9.0,
+    });
+    assert.ok(regularVeteran.ovr !== null && regularVeteran.ovr >= 80 && regularVeteran.ovr <= 83);
+    assert.ok(hotStreakRookie.ovr !== null && hotStreakRookie.ovr <= 80);
+    assert.ok(regularVeteran.ovr > hotStreakRookie.ovr);
 
-    // Extreme perfect stats must cap strictly at 90 OVR and 90 attributes
-    const maxedOutMatches: Match[] = Array.from({ length: 10 }, (_, idx) =>
+    // Extreme perfect career (50+ matches) reaches and caps strictly at 90 OVR and 90 attributes
+    const maxedOutMatches: Match[] = Array.from({ length: 50 }, (_, idx) =>
       makeMatch({
         id: `max-${idx}`,
-        date: `2026-05-${String(idx + 1).padStart(2, "0")}`,
+        date: `2026-05-${String((idx % 28) + 1).padStart(2, "0")}`,
         result: 1,
         goals: 5,
         assists: 4,
@@ -560,9 +574,9 @@ describe("player avatar & collectible card", () => {
     const gkCard = computeCardFromMatches(gkMatches, "gk", 6);
     assert.deepEqual(
       gkCard.stats.map((s) => s.code),
-      ["ATA", "CER", "VIC", "PUN", "MVP", "RAC"],
+      ["ATA", "MUR", "FIG", "SOL", "MEN", "EXP"],
     );
-    assert.ok(gkCard.ovr !== null && gkCard.ovr >= 84 && gkCard.ovr <= 90);
+    assert.ok(gkCard.ovr !== null && gkCard.ovr >= 80 && gkCard.ovr <= 90);
 
     const aggCard = computeCardFromAggregate({
       played: 10,
@@ -576,7 +590,7 @@ describe("player avatar & collectible card", () => {
       streak: 3,
       avg_rating: 8.1,
     });
-    assert.ok(aggCard.ovr !== null && aggCard.ovr >= 82 && aggCard.ovr <= 90);
+    assert.ok(aggCard.ovr !== null && aggCard.ovr >= 80 && aggCard.ovr <= 90);
     assert.equal(getUnlockedCardThemes(89, 10, 0).includes("legend"), true);
 
     const gkAggCard = computeCardFromAggregate(
@@ -599,9 +613,28 @@ describe("player avatar & collectible card", () => {
     );
     assert.deepEqual(
       gkAggCard.stats.map((s) => s.code),
-      ["ATA", "CER", "VIC", "PUN", "MVP", "RAC"],
+      ["ATA", "MUR", "FIG", "SOL", "MEN", "EXP"],
     );
-    assert.ok(gkAggCard.ovr !== null && gkAggCard.ovr >= 84 && gkAggCard.ovr <= 90);
+    assert.ok(gkAggCard.ovr !== null && gkAggCard.ovr >= 80 && gkAggCard.ovr <= 90);
+
+    // Defender OVR fairness: a low-scoring rock-solid defender gets higher OVR as "def" than as "fwd"
+    const solidDefStats = {
+      played: 20,
+      wins: 12,
+      draws: 5,
+      losses: 3,
+      win_rate: 60,
+      goals: 2,
+      assists: 3,
+      mvps: 3,
+      streak: 5,
+      avg_rating: 7.8,
+      clean_sheets: 8,
+    };
+    const asDef = computeCardFromAggregate(solidDefStats, "def");
+    const asFwd = computeCardFromAggregate(solidDefStats, "fwd");
+    assert.ok(asDef.ovr !== null && asFwd.ovr !== null && asDef.ovr > asFwd.ovr);
+    assert.ok(asDef.ovr >= 81 && asDef.ovr <= 90);
 
     assert.equal(sanitizeAvatarConfig({ accessory: "gloves" }).accessory, "gloves");
     assert.equal(sanitizeAvatarConfig({ accessory: "snood" }).accessory, "snood");

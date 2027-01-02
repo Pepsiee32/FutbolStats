@@ -1,10 +1,11 @@
 "use client";
 
-import { useId } from "react";
+import { useRef, useState } from "react";
 import type { PlayerPosition } from "@/services/matches";
 import type { PreferredFoot } from "@/services/profile";
 import {
   getCardThemeSpec,
+  isRareCardTheme,
   positionShortCode,
   type PlayerAvatarConfig,
   type PlayerCardMetrics,
@@ -37,12 +38,47 @@ export default function PlayerCard({
   metrics,
   compact = false,
 }: PlayerCardProps) {
-  const patternId = `fs-card-pat-${useId().replace(/:/g, "")}`;
+  const cardRef = useRef<HTMLDivElement>(null);
+  const [selectedCode, setSelectedCode] = useState<string | null>(null);
+  const [showLegend, setShowLegend] = useState(false);
+
   const theme = getCardThemeSpec(avatar.cardTheme);
+  const isRare = isRareCardTheme(avatar.cardTheme);
   const posCode = positionShortCode(position);
   const footCode = footShortCode(preferredFoot);
   const cleanJersey = (jerseyNumber ?? "").replace(/\D/g, "").slice(0, 2);
   const cleanName = (displayName || "Jugador").trim();
+
+  const selectedStat =
+    selectedCode !== null
+      ? metrics.stats.find((s) => s.code === selectedCode) ?? null
+      : null;
+
+  function handlePointerMove(e: React.PointerEvent<HTMLDivElement>) {
+    if (!isRare || !cardRef.current) return;
+    const rect = cardRef.current.getBoundingClientRect();
+    if (rect.width === 0 || rect.height === 0) return;
+    const x = ((e.clientX - rect.left) / rect.width) * 100;
+    const y = ((e.clientY - rect.top) / rect.height) * 100;
+    cardRef.current.style.setProperty("--foil-x", `${x.toFixed(1)}%`);
+    cardRef.current.style.setProperty("--foil-y", `${y.toFixed(1)}%`);
+    cardRef.current.style.setProperty("--foil-o", "1");
+  }
+
+  function handlePointerLeave() {
+    if (!cardRef.current) return;
+    cardRef.current.style.setProperty("--foil-o", "0");
+  }
+
+  function toggleStatHint(code: string) {
+    setShowLegend(false);
+    setSelectedCode((prev) => (prev === code ? null : code));
+  }
+
+  function toggleFullLegend() {
+    setSelectedCode(null);
+    setShowLegend((prev) => !prev);
+  }
 
   return (
     <div
@@ -50,41 +86,68 @@ export default function PlayerCard({
     >
       {/* Clean Minimalist Collectible Shield Card */}
       <div
+        ref={cardRef}
+        onPointerMove={handlePointerMove}
+        onPointerLeave={handlePointerLeave}
         className="relative w-full overflow-hidden select-none shadow-2xl"
-        style={{
-          borderRadius: compact
-            ? "22px 22px 44% 44% / 22px 22px 11% 11%"
-            : "26px 26px 45% 45% / 26px 26px 11% 11%",
-          background: `linear-gradient(175deg, ${theme.bgTop} 0%, ${theme.bgMid} 54%, ${theme.bgBottom} 100%)`,
-          border: `1.5px solid ${theme.borderOuter}`,
-          boxShadow: `0 22px 44px -18px rgba(0,0,0,0.82), inset 0 1px 0 0 rgba(255,255,255,0.22), inset 0 0 0 4px ${theme.bgBottom}, inset 0 0 0 5px ${theme.borderInner}`,
-        }}
+        style={
+          {
+            borderRadius: compact
+              ? "22px 22px 44% 44% / 22px 22px 11% 11%"
+              : "26px 26px 45% 45% / 26px 26px 11% 11%",
+            background: `linear-gradient(175deg, ${theme.bgTop} 0%, ${theme.bgMid} 54%, ${theme.bgBottom} 100%)`,
+            border: `1.5px solid ${theme.borderOuter}`,
+            boxShadow: isRare
+              ? `0 22px 44px -18px rgba(0,0,0,0.84), 0 0 26px -14px ${theme.borderOuter}, inset 0 1px 0 0 rgba(255,255,255,0.28), inset 0 0 0 4px ${theme.bgBottom}, inset 0 0 0 5px ${theme.borderInner}`
+              : `0 22px 44px -18px rgba(0,0,0,0.82), inset 0 1px 0 0 rgba(255,255,255,0.22), inset 0 0 0 4px ${theme.bgBottom}, inset 0 0 0 5px ${theme.borderInner}`,
+            "--foil-x": "70%",
+            "--foil-y": "25%",
+            "--foil-o": "0",
+          } as React.CSSProperties
+        }
       >
-        {/* Ultra-subtle diagonal foil texture */}
-        <svg
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-0 w-full h-full opacity-[0.06]"
-        >
-          <defs>
-            <pattern
-              id={patternId}
-              width="14"
-              height="14"
-              patternUnits="userSpaceOnUse"
-              patternTransform="rotate(32)"
-            >
-              <line x1="0" y1="0" x2="0" y2="14" stroke={theme.accent} strokeWidth="1" />
-            </pattern>
-          </defs>
-          <rect width="100%" height="100%" fill={`url(#${patternId})`} />
-        </svg>
-
-        {/* Soft top-right radial halo behind portrait */}
+        {/* Ultra-subtle diagonal foil texture (pure CSS — avoids SVG/GPU filter repaint artifacts) */}
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute -top-8 right-0 w-48 h-48 rounded-full opacity-[0.22] blur-2xl"
-          style={{ background: theme.accent }}
+          className="pointer-events-none absolute inset-0 opacity-[0.06]"
+          style={{
+            backgroundImage: `repeating-linear-gradient(32deg, ${theme.accent} 0px, ${theme.accent} 1px, transparent 1px, transparent 14px)`,
+          }}
         />
+
+        {/* Soft top-right radial halo behind portrait (pure CSS radial-gradient, zero blur filter) */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 opacity-[0.24]"
+          style={{
+            background: `radial-gradient(circle ${compact ? "96px" : "124px"} at 76% 19%, ${theme.accent} 0%, transparent 74%)`,
+          }}
+        />
+
+        {/* Rare card subtle metallic sheen (Gold, Epic, Legend only — pure CSS gradients, zero blur) */}
+        {isRare && (
+          <>
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 z-20 overflow-hidden"
+            >
+              <div
+                className="card-foil-sheen absolute inset-y-0 -left-1/3 w-2/3"
+                style={{
+                  background: `linear-gradient(90deg, transparent 0%, rgba(255,255,255,0.06) 36%, rgba(255,255,255,0.16) 50%, ${theme.accent}24 58%, transparent 100%)`,
+                }}
+              />
+            </div>
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 z-20 transition-opacity duration-300"
+              style={{
+                opacity: "var(--foil-o)",
+                background: `radial-gradient(circle ${compact ? "115px" : "148px"} at var(--foil-x) var(--foil-y), rgba(255,255,255,0.16) 0%, ${theme.accent}18 38%, transparent 72%)`,
+              }}
+            />
+          </>
+        )}
 
         {/* Top half: OVR / Position lockup left + Portrait right */}
         <div
@@ -179,84 +242,179 @@ export default function PlayerCard({
           </p>
         </div>
 
-        {/* 6 Real Attributes (2x3) */}
+        {/* 6 Real Attributes (2x3) — tap any stat or '?' to see meanings on mobile */}
         <div
-          className={`relative z-10 grid grid-cols-2 ${
-            compact ? "px-4 pt-3 pb-3 gap-y-1.5" : "px-6 pt-3.5 pb-4 gap-y-2"
+          className={`relative z-30 flex flex-col justify-center ${
+            compact ? "px-3.5 pt-2.5 pb-2 min-h-[88px]" : "px-5 pt-3 pb-2.5 min-h-[104px]"
           }`}
         >
-          {/* Vertical center divider */}
-          <span
-            aria-hidden="true"
-            className="pointer-events-none absolute left-1/2 top-3 bottom-4 w-px -translate-x-1/2"
-            style={{ backgroundColor: theme.divider }}
-          />
+          {showLegend ? (
+            <button
+              type="button"
+              onClick={() => setShowLegend(false)}
+              aria-label="Volver a los valores de la carta"
+              className="w-full grid grid-cols-2 gap-x-3 gap-y-2 px-0.5 text-left cursor-pointer"
+            >
+              {[0, 1, 2].map((row) => {
+                const left = metrics.stats[row];
+                const right = metrics.stats[row + 3];
+                return (
+                  <div key={row} className="contents">
+                    <div className="flex items-baseline gap-1.5 min-w-0 leading-tight">
+                      <span
+                        className={`font-display font-bold tracking-wider shrink-0 ${
+                          compact ? "text-[10.5px]" : "text-xs"
+                        }`}
+                        style={{ color: theme.accent }}
+                      >
+                        {left.code}
+                      </span>
+                      <span
+                        className={`truncate ${compact ? "text-[9px]" : "text-[10.5px]"}`}
+                        style={{ color: theme.textPrimary }}
+                      >
+                        {left.shortHint}
+                      </span>
+                    </div>
+                    <div className="flex items-baseline gap-1.5 min-w-0 leading-tight pl-1">
+                      <span
+                        className={`font-display font-bold tracking-wider shrink-0 ${
+                          compact ? "text-[10.5px]" : "text-xs"
+                        }`}
+                        style={{ color: theme.accent }}
+                      >
+                        {right.code}
+                      </span>
+                      <span
+                        className={`truncate ${compact ? "text-[9px]" : "text-[10.5px]"}`}
+                        style={{ color: theme.textPrimary }}
+                      >
+                        {right.shortHint}
+                      </span>
+                    </div>
+                  </div>
+                );
+              })}
+            </button>
+          ) : (
+            <div className="relative grid grid-cols-2 gap-y-1">
+              {/* Vertical center divider */}
+              <span
+                aria-hidden="true"
+                className="pointer-events-none absolute left-1/2 top-0.5 bottom-0.5 w-px -translate-x-1/2"
+                style={{ backgroundColor: theme.divider }}
+              />
 
-          {[0, 1, 2].map((row) => {
-            const left = metrics.stats[row];
-            const right = metrics.stats[row + 3];
-            const leftElite = metrics.played > 0 && left.value >= 85;
-            const rightElite = metrics.played > 0 && right.value >= 85;
-            return (
-              <div key={row} className="contents">
-                <div
-                  className="flex items-baseline justify-center gap-1.5 pr-2"
-                  title={left.label}
-                >
-                  <span
-                    className={`font-mono-num font-bold tabular-nums ${
-                      compact ? "text-sm" : "text-base"
-                    }`}
-                    style={{ color: leftElite ? theme.accent : theme.textPrimary }}
-                  >
-                    {metrics.played > 0 ? left.value : "--"}
-                  </span>
-                  <span
-                    className={`font-display font-semibold tracking-wider ${
-                      compact ? "text-xs" : "text-sm"
-                    }`}
-                    style={{ color: theme.textMuted }}
-                  >
-                    {left.code}
-                  </span>
-                </div>
-                <div
-                  className="flex items-baseline justify-center gap-1.5 pl-2"
-                  title={right.label}
-                >
-                  <span
-                    className={`font-mono-num font-bold tabular-nums ${
-                      compact ? "text-sm" : "text-base"
-                    }`}
-                    style={{ color: rightElite ? theme.accent : theme.textPrimary }}
-                  >
-                    {metrics.played > 0 ? right.value : "--"}
-                  </span>
-                  <span
-                    className={`font-display font-semibold tracking-wider ${
-                      compact ? "text-xs" : "text-sm"
-                    }`}
-                    style={{ color: theme.textMuted }}
-                  >
-                    {right.code}
-                  </span>
-                </div>
-              </div>
-            );
-          })}
+              {[0, 1, 2].map((row) => {
+                const left = metrics.stats[row];
+                const right = metrics.stats[row + 3];
+                const leftElite = metrics.played > 0 && left.value >= 85;
+                const rightElite = metrics.played > 0 && right.value >= 85;
+                const leftSelected = selectedCode === left.code;
+                const rightSelected = selectedCode === right.code;
+                return (
+                  <div key={row} className="contents">
+                    <button
+                      type="button"
+                      onClick={() => toggleStatHint(left.code)}
+                      title={left.label}
+                      aria-pressed={leftSelected}
+                      className={`flex items-baseline justify-center gap-1.5 pr-2 py-0.5 rounded-md transition-colors cursor-pointer ${
+                        leftSelected ? "bg-white/[0.11]" : "hover:bg-white/[0.06]"
+                      }`}
+                    >
+                      <span
+                        className={`font-mono-num font-bold tabular-nums ${
+                          compact ? "text-sm" : "text-base"
+                        }`}
+                        style={{ color: leftElite ? theme.accent : theme.textPrimary }}
+                      >
+                        {metrics.played > 0 ? left.value : "--"}
+                      </span>
+                      <span
+                        className={`font-display font-semibold tracking-wider ${
+                          compact ? "text-xs" : "text-sm"
+                        }`}
+                        style={{ color: leftSelected ? theme.accent : theme.textMuted }}
+                      >
+                        {left.code}
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => toggleStatHint(right.code)}
+                      title={right.label}
+                      aria-pressed={rightSelected}
+                      className={`flex items-baseline justify-center gap-1.5 pl-2 py-0.5 rounded-md transition-colors cursor-pointer ${
+                        rightSelected ? "bg-white/[0.11]" : "hover:bg-white/[0.06]"
+                      }`}
+                    >
+                      <span
+                        className={`font-mono-num font-bold tabular-nums ${
+                          compact ? "text-sm" : "text-base"
+                        }`}
+                        style={{ color: rightElite ? theme.accent : theme.textPrimary }}
+                      >
+                        {metrics.played > 0 ? right.value : "--"}
+                      </span>
+                      <span
+                        className={`font-display font-semibold tracking-wider ${
+                          compact ? "text-xs" : "text-sm"
+                        }`}
+                        style={{ color: rightSelected ? theme.accent : theme.textMuted }}
+                      >
+                        {right.code}
+                      </span>
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </div>
 
-        {/* Minimalist shield tip signature */}
+        {/* Minimalist shield tip: single-stat hint when tapped, or FUTSTATS + discreet '?' toggle */}
         <div
-          className={`relative z-10 text-center ${compact ? "pb-2.5" : "pb-3.5"}`}
-          aria-hidden="true"
+          className={`relative z-30 flex items-center justify-center gap-1.5 px-4 ${
+            compact ? "pb-2.5 min-h-[22px]" : "pb-3 min-h-[26px]"
+          }`}
         >
-          <span
-            className="font-display font-bold tracking-[0.26em] text-[8px] opacity-55"
-            style={{ color: theme.textMuted }}
-          >
-            FUTSTATS
-          </span>
+          {selectedStat ? (
+            <button
+              type="button"
+              onClick={() => setSelectedCode(null)}
+              className="text-[10px] font-medium tracking-wide truncate max-w-full cursor-pointer"
+              style={{ color: theme.accent }}
+            >
+              <span className="font-display font-bold tracking-wider mr-1">
+                {selectedStat.code}
+              </span>
+              <span style={{ color: theme.textPrimary }}>{selectedStat.label}</span>
+            </button>
+          ) : (
+            <>
+              <span
+                className="font-display font-bold tracking-[0.26em] text-[8px] opacity-55"
+                style={{ color: theme.textMuted }}
+              >
+                {showLegend ? "TOCAR PARA VOLVER" : "FUTSTATS"}
+              </span>
+              <button
+                type="button"
+                onClick={toggleFullLegend}
+                aria-label={showLegend ? "Ocultar referencias de siglas" : "Ver qué significa cada sigla"}
+                aria-pressed={showLegend}
+                title="Qué significa cada sigla"
+                className="w-4 h-4 rounded-full border text-[9px] font-bold leading-none flex items-center justify-center transition-opacity opacity-60 hover:opacity-100 cursor-pointer"
+                style={{
+                  borderColor: theme.divider,
+                  color: showLegend ? theme.accent : theme.textMuted,
+                }}
+              >
+                {showLegend ? "×" : "?"}
+              </button>
+            </>
+          )}
         </div>
       </div>
     </div>

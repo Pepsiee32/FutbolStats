@@ -260,4 +260,20 @@ export function IconAlertTriangle({ className, size = 16 }: IconProps) {
   );
 }
 
+export function IconInfo({ className, size = 15 }: IconProps) {
+  return (
+    <svg {...base(size, className)}>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M12 16v-4" />
+      <path d="M12 8h.01" />
+    </svg>
+  );
+}
 
+export function IconChevronDown({ className, size = 15 }: IconProps) {
+  return (
+    <svg {...base(size, className)}>
+      <path d="m6 9 6 6 6-6" />
+    </svg>
+  );
+}

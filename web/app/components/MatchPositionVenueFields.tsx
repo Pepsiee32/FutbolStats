@@ -5,7 +5,7 @@ import { type PlayerPosition } from "@/services/matches";
 const POSITIONS: Array<{ value: PlayerPosition; label: string }> = [
   { value: "gk", label: "Arquero" },
   { value: "def", label: "Defensor" },
-  { value: "mid", label: "Medio" },
+  { value: "mid", label: "Mediocampista" },
   { value: "fwd", label: "Delantero" },
 ];
 
