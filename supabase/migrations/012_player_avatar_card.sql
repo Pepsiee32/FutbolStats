@@ -3,10 +3,33 @@
 -- Ejecutar en el SQL Editor de Supabase (idempotente).
 
 -- ============================================================
--- 1. Columna avatar_config (JSONB liviano con límite de tamaño)
+-- 1. Asegurar columnas necesarias en profiles y matches (auto-contenido)
 -- ============================================================
 alter table public.profiles
+  add column if not exists display_name text,
+  add column if not exists jersey_number text,
+  add column if not exists preferred_foot text,
+  add column if not exists default_format smallint default 5,
+  add column if not exists default_match_type text default 'friendly',
+  add column if not exists default_position text default 'mid',
+  add column if not exists default_opponent text default '',
+  add column if not exists saved_rivals text[] not null default '{}',
   add column if not exists avatar_config jsonb;
+
+alter table public.matches
+  add column if not exists self_rating integer,
+  add column if not exists goals_scored integer,
+  add column if not exists goals_conceded integer,
+  add column if not exists position text default 'mid',
+  add column if not exists saves integer;
+
+create or replace function public.normalize_display_name(raw text)
+returns text
+language sql
+immutable
+as $$
+  select nullif(regexp_replace(trim(coalesce(raw, '')), '\s+', ' ', 'g'), '');
+$$;
 
 do $$
 begin
@@ -57,15 +80,15 @@ begin
 
   return query
   select
-    p.display_name,
-    coalesce(p.jersey_number, ''),
-    coalesce(p.preferred_foot, ''),
+    p.display_name::text,
+    coalesce(p.jersey_number::text, '')::text,
+    coalesce(p.preferred_foot::text, '')::text,
     coalesce(p.default_format, 5)::smallint,
-    coalesce(p.default_match_type, 'friendly'),
-    coalesce(p.default_position, 'mid'),
-    coalesce(p.default_opponent, ''),
-    coalesce(p.saved_rivals, '{}'),
-    p.avatar_config
+    coalesce(p.default_match_type::text, 'friendly')::text,
+    coalesce(p.default_position::text, 'mid')::text,
+    coalesce(p.default_opponent::text, '')::text,
+    coalesce(p.saved_rivals, '{}'::text[])::text[],
+    p.avatar_config::jsonb
   from public.profiles p
   where p.id = v_uid;
 end;
@@ -150,9 +173,9 @@ begin
     end if;
     if exists (
       select 1
-      from public.profiles
-      where lower(public.normalize_display_name(profiles.display_name)) = lower(v_name)
-        and id <> v_uid
+      from public.profiles p2
+      where lower(public.normalize_display_name(p2.display_name)) = lower(v_name)
+        and p2.id <> v_uid
     ) then
       raise exception 'Ese nombre ya está en uso';
     end if;
@@ -178,14 +201,14 @@ begin
 
   return query
   select
-    p.display_name,
-    coalesce(p.jersey_number, ''),
-    coalesce(p.preferred_foot, ''),
+    p.display_name::text,
+    coalesce(p.jersey_number::text, '')::text,
+    coalesce(p.preferred_foot::text, '')::text,
     coalesce(p.default_format, 5)::smallint,
-    coalesce(p.default_match_type, 'friendly'),
-    coalesce(p.default_position, 'mid'),
-    coalesce(p.default_opponent, ''),
-    p.avatar_config
+    coalesce(p.default_match_type::text, 'friendly')::text,
+    coalesce(p.default_position::text, 'mid')::text,
+    coalesce(p.default_opponent::text, '')::text,
+    p.avatar_config::jsonb
   from public.profiles p
   where p.id = v_uid;
 exception
@@ -223,17 +246,17 @@ begin
 
   return query
   select
-    f.id,
-    case
+    f.id::uuid,
+    (case
       when f.requester_id = auth.uid() then f.addressee_id
       else f.requester_id
-    end,
-    coalesce(nullif(btrim(p.display_name), ''), 'Sin nombre'),
-    coalesce(p.jersey_number, ''),
-    coalesce(p.default_position, 'mid'),
-    p.avatar_config,
-    f.status,
-    (f.addressee_id = auth.uid() and f.status = 'pending')
+    end)::uuid,
+    coalesce(nullif(btrim(p.display_name::text), ''), 'Sin nombre')::text,
+    coalesce(p.jersey_number::text, '')::text,
+    coalesce(p.default_position::text, 'mid')::text,
+    p.avatar_config::jsonb,
+    f.status::text,
+    (f.addressee_id = auth.uid() and f.status = 'pending')::boolean
   from public.friendships f
   left join public.profiles p
     on p.id = case
@@ -242,7 +265,7 @@ begin
     end
   where f.requester_id = auth.uid()
      or f.addressee_id = auth.uid()
-  order by f.status desc, coalesce(nullif(btrim(p.display_name), ''), 'Sin nombre');
+  order by f.status desc, coalesce(nullif(btrim(p.display_name::text), ''), 'Sin nombre');
 end;
 $$;
 
@@ -269,7 +292,10 @@ returns table (
   goals integer,
   assists integer,
   mvps integer,
-  streak integer
+  streak integer,
+  saves integer,
+  saves_matches integer,
+  clean_sheets integer
 )
 language plpgsql
 stable
@@ -294,7 +320,18 @@ begin
 
   return query
   with scoped as (
-    select m.user_id, m.result, m.goals, m.assists, m.is_mvp, m.self_rating, m.date, m.id
+    select
+      m.user_id,
+      m.result,
+      m.goals,
+      m.assists,
+      m.is_mvp,
+      m.self_rating,
+      m.saves,
+      m.goals_scored,
+      m.goals_conceded,
+      m.date,
+      m.id
     from public.matches m
     where m.user_id in (auth.uid(), p_friend)
       and (
@@ -313,7 +350,10 @@ begin
       coalesce(sum(s.goals), 0)::int as goals,
       coalesce(sum(s.assists), 0)::int as assists,
       count(*) filter (where s.is_mvp)::int as mvps,
-      round(avg(s.self_rating)::numeric, 2) as avg_rating
+      round(avg(s.self_rating)::numeric, 2) as avg_rating,
+      coalesce(sum(s.saves), 0)::int as saves,
+      count(*) filter (where s.saves is not null)::int as saves_matches,
+      count(*) filter (where s.goals_conceded = 0 and s.goals_scored is not null)::int as clean_sheets
     from scoped s
     group by s.user_id
   ),
@@ -341,28 +381,31 @@ begin
   people as (
     select auth.uid() as user_id, 'me'::text as side
     union all
-    select p_friend, 'friend'
+    select p_friend, 'friend'::text
   )
   select
-    pe.side,
-    pr.display_name,
-    coalesce(pr.jersey_number, ''),
-    coalesce(pr.default_position, 'mid'),
-    coalesce(pr.preferred_foot, ''),
-    pr.avatar_config,
-    a.avg_rating,
-    coalesce(a.played, 0),
-    coalesce(a.wins, 0),
-    coalesce(a.draws, 0),
-    coalesce(a.losses, 0),
-    case
-      when coalesce(a.played, 0) = 0 then 0
+    pe.side::text,
+    pr.display_name::text,
+    coalesce(pr.jersey_number::text, '')::text,
+    coalesce(pr.default_position::text, 'mid')::text,
+    coalesce(pr.preferred_foot::text, '')::text,
+    pr.avatar_config::jsonb,
+    a.avg_rating::numeric,
+    coalesce(a.played, 0)::int,
+    coalesce(a.wins, 0)::int,
+    coalesce(a.draws, 0)::int,
+    coalesce(a.losses, 0)::int,
+    (case
+      when coalesce(a.played, 0) = 0 then 0::numeric
       else round((a.wins::numeric / a.played) * 100, 0)
-    end,
-    coalesce(a.goals, 0),
-    coalesce(a.assists, 0),
-    coalesce(a.mvps, 0),
-    coalesce(st.streak, 0)
+    end)::numeric,
+    coalesce(a.goals, 0)::int,
+    coalesce(a.assists, 0)::int,
+    coalesce(a.mvps, 0)::int,
+    coalesce(st.streak, 0)::int,
+    coalesce(a.saves, 0)::int,
+    coalesce(a.saves_matches, 0)::int,
+    coalesce(a.clean_sheets, 0)::int
   from people pe
   left join public.profiles pr on pr.id = pe.user_id
   left join agg a on a.user_id = pe.user_id
@@ -379,3 +422,5 @@ grant execute on function public.get_my_profile() to authenticated;
 grant execute on function public.update_my_profile(text, text, text, smallint, text, text, text, jsonb) to authenticated;
 grant execute on function public.list_friendships() to authenticated;
 grant execute on function public.compare_with_friend(uuid, integer, integer) to authenticated;
+
+notify pgrst, 'reload schema';

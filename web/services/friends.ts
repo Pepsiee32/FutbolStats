@@ -50,6 +50,9 @@ export type CompareSide = {
   assists: number;
   mvps: number;
   streak: number;
+  saves: number;
+  saves_matches: number;
+  clean_sheets: number;
 };
 
 export const SETUP_ERROR = "SETUP";
@@ -80,8 +83,9 @@ function isMissingFunction(error: { message?: string } | null) {
   return /could not find the function/i.test(error.message) || /schema cache/i.test(error.message);
 }
 
-function raise(error: { message?: string } | null) {
+function raise(error: { message?: string; code?: string; details?: string } | null) {
   if (!error) return;
+  console.error("[friendsApi] RPC error:", error);
   const msg = error.message ?? "";
   if (isMissingFunction(error)) {
     throw new Error(SETUP_ERROR);
@@ -274,6 +278,9 @@ export const friendsApi = {
       assists: num(row.assists),
       mvps: num(row.mvps),
       streak: num(row.streak),
+      saves: num(row.saves),
+      saves_matches: num(row.saves_matches),
+      clean_sheets: num(row.clean_sheets),
     }));
   },
 };

@@ -20,6 +20,7 @@ import {
   computeCardFromMatches,
   DEFAULT_AVATAR_CONFIG,
   defaultAvatarFromSeed,
+  getFriendComparisonMode,
   getUnlockedCardThemes,
   randomAvatarConfig,
   sanitizeAvatarConfig,
@@ -545,5 +546,46 @@ describe("player avatar & collectible card", () => {
     });
     assert.ok(aggCard.ovr !== null && aggCard.ovr >= 75 && aggCard.ovr <= 99);
     assert.equal(getUnlockedCardThemes(92, 42, 22).includes("legend"), true);
+
+    const gkAggCard = computeCardFromAggregate(
+      {
+        played: 10,
+        wins: 7,
+        draws: 2,
+        losses: 1,
+        win_rate: 70,
+        goals: 0,
+        assists: 1,
+        mvps: 4,
+        streak: 4,
+        avg_rating: 8.4,
+        saves: 72,
+        saves_matches: 10,
+        clean_sheets: 6,
+      },
+      "gk",
+    );
+    assert.deepEqual(
+      gkAggCard.stats.map((s) => s.code),
+      ["ATA", "CER", "VIC", "PUN", "MVP", "RAC"],
+    );
+    assert.ok(gkAggCard.ovr !== null && gkAggCard.ovr >= 82);
+
+    assert.equal(sanitizeAvatarConfig({ accessory: "gloves" }).accessory, "gloves");
+    assert.equal(sanitizeAvatarConfig({ accessory: "snood" }).accessory, "snood");
+    assert.equal(sanitizeAvatarConfig({ accessory: "bandaid" }).accessory, "bandaid");
+    assert.equal(sanitizeAvatarConfig({ accessory: "chain" }).accessory, "chain");
+    assert.equal(sanitizeAvatarConfig({ accessory: "cap" }).accessory, "cap");
+    assert.equal(sanitizeAvatarConfig({ expression: "smirk" }).expression, "smirk");
+    assert.equal(sanitizeAvatarConfig({ expression: "shout" }).expression, "shout");
+    assert.equal(sanitizeAvatarConfig({ expression: "tongue" }).expression, "tongue");
+    assert.equal(sanitizeAvatarConfig({ hairStyle: "sidePart" }).hairStyle, "sidePart");
+    assert.equal(sanitizeAvatarConfig({ hairStyle: "quiff" }).hairStyle, "quiff");
+    assert.equal(sanitizeAvatarConfig({ hairStyle: "mullet" }).hairStyle, "quiff");
+    assert.equal(sanitizeAvatarConfig({ hairStyle: "headband" }).hairStyle, "sidePart");
+    assert.equal(getFriendComparisonMode("fwd", "mid"), "outfield");
+    assert.equal(getFriendComparisonMode("gk", "gk"), "goalkeepers");
+    assert.equal(getFriendComparisonMode("fwd", "gk"), "mixed");
+    assert.equal(getFriendComparisonMode("gk", "def"), "mixed");
   });
 });

@@ -5,12 +5,12 @@ export type SkinToneId = "ivory" | "peach" | "olive" | "tan" | "brown" | "deep";
 export type HairStyleId =
   | "short"
   | "fade"
+  | "sidePart"
+  | "quiff"
   | "curly"
   | "long"
-  | "mullet"
   | "buzz"
-  | "bald"
-  | "headband";
+  | "bald";
 export type HairColorId =
   | "black"
   | "darkBrown"
@@ -20,8 +20,26 @@ export type HairColorId =
   | "silver"
   | "bleached";
 export type FacialHairId = "none" | "stubble" | "shortBeard" | "fullBeard" | "mustache" | "goatee";
-export type ExpressionId = "smile" | "focused" | "grin" | "serious" | "wink";
-export type AccessoryId = "none" | "glasses" | "shades" | "earring" | "captainBand";
+export type ExpressionId =
+  | "smile"
+  | "grin"
+  | "focused"
+  | "serious"
+  | "wink"
+  | "smirk"
+  | "shout"
+  | "tongue";
+export type AccessoryId =
+  | "none"
+  | "gloves"
+  | "captainBand"
+  | "snood"
+  | "bandaid"
+  | "chain"
+  | "cap"
+  | "earring"
+  | "glasses"
+  | "shades";
 export type JerseyPatternId = "solid" | "stripes" | "sash" | "hoop" | "half" | "vneck";
 export type JerseyColorId =
   | "emerald"
@@ -65,12 +83,12 @@ export const SKIN_TONES: ReadonlyArray<{
 ];
 
 export const HAIR_STYLES: ReadonlyArray<{ id: HairStyleId; label: string }> = [
-  { id: "short", label: "Corto" },
+  { id: "short", label: "Clásico" },
   { id: "fade", label: "Degradé" },
+  { id: "sidePart", label: "Al costado" },
+  { id: "quiff", label: "Jopo" },
   { id: "curly", label: "Rulos" },
   { id: "long", label: "Largo" },
-  { id: "mullet", label: "Mullet" },
-  { id: "headband", label: "Con vincha" },
   { id: "buzz", label: "Rapado" },
   { id: "bald", label: "Pelado" },
 ];
@@ -102,14 +120,22 @@ export const FACIAL_HAIRS: ReadonlyArray<{ id: FacialHairId; label: string }> = 
 export const EXPRESSIONS: ReadonlyArray<{ id: ExpressionId; label: string }> = [
   { id: "smile", label: "Sonrisa" },
   { id: "grin", label: "Festejo" },
+  { id: "smirk", label: "Confiado" },
+  { id: "shout", label: "Gritando" },
+  { id: "tongue", label: "Canchero" },
+  { id: "wink", label: "Guiño" },
   { id: "focused", label: "Enfocado" },
   { id: "serious", label: "Serio" },
-  { id: "wink", label: "Guiño" },
 ];
 
 export const ACCESSORIES: ReadonlyArray<{ id: AccessoryId; label: string }> = [
   { id: "none", label: "Ninguno" },
+  { id: "gloves", label: "Guantes" },
   { id: "captainBand", label: "Capitán" },
+  { id: "snood", label: "Cuellito" },
+  { id: "cap", label: "Gorra" },
+  { id: "bandaid", label: "Curita" },
+  { id: "chain", label: "Cadenita" },
   { id: "earring", label: "Aro" },
   { id: "glasses", label: "Lentes" },
   { id: "shades", label: "De sol" },
@@ -342,7 +368,7 @@ export const AVATAR_PRESETS: ReadonlyArray<AvatarPreset> = [
       hairColor: "bleached",
       facialHair: "stubble",
       expression: "wink",
-      accessory: "none",
+      accessory: "gloves",
       jerseyPattern: "vneck",
       jerseyPrimary: "emerald",
       jerseySecondary: "black",
@@ -351,10 +377,10 @@ export const AVATAR_PRESETS: ReadonlyArray<AvatarPreset> = [
   },
   {
     id: "rustico",
-    label: "Rústico",
+    label: "El 5",
     config: {
       skinTone: "olive",
-      hairStyle: "headband",
+      hairStyle: "sidePart",
       hairColor: "chestnut",
       facialHair: "mustache",
       expression: "serious",
@@ -370,7 +396,7 @@ export const AVATAR_PRESETS: ReadonlyArray<AvatarPreset> = [
     label: "La Joya",
     config: {
       skinTone: "brown",
-      hairStyle: "mullet",
+      hairStyle: "quiff",
       hairColor: "black",
       facialHair: "none",
       expression: "grin",
@@ -393,6 +419,11 @@ const PATTERN_SET = new Set<string>(JERSEY_PATTERNS.map((s) => s.id));
 const JCOLOR_SET = new Set<string>(JERSEY_COLORS.map((s) => s.id));
 const THEME_SET = new Set<string>(CARD_THEMES.map((s) => s.id));
 
+const LEGACY_HAIR_MAP: Record<string, HairStyleId> = {
+  mullet: "quiff",
+  headband: "sidePart",
+};
+
 export function sanitizeAvatarConfig(
   raw: unknown,
   fallback: PlayerAvatarConfig = DEFAULT_AVATAR_CONFIG,
@@ -404,9 +435,14 @@ export function sanitizeAvatarConfig(
   const pick = <T extends string>(val: unknown, allowed: Set<string>, fb: T): T =>
     typeof val === "string" && allowed.has(val) ? (val as T) : fb;
 
+  const rawHair =
+    typeof obj.hairStyle === "string" && obj.hairStyle in LEGACY_HAIR_MAP
+      ? LEGACY_HAIR_MAP[obj.hairStyle]
+      : obj.hairStyle;
+
   return {
     skinTone: pick(obj.skinTone, SKIN_SET, fallback.skinTone),
-    hairStyle: pick(obj.hairStyle, HAIR_STYLE_SET, fallback.hairStyle),
+    hairStyle: pick(rawHair, HAIR_STYLE_SET, fallback.hairStyle),
     hairColor: pick(obj.hairColor, HAIR_COLOR_SET, fallback.hairColor),
     facialHair: pick(obj.facialHair, FACIAL_SET, fallback.facialHair),
     expression: pick(obj.expression, EXPR_SET, fallback.expression),
@@ -690,46 +726,105 @@ export function computeCardFromMatches(
   };
 }
 
-export function computeCardFromAggregate(agg: {
-  played: number;
-  wins: number;
-  draws: number;
-  losses: number;
-  win_rate: number;
-  goals: number;
-  assists: number;
-  mvps: number;
-  streak: number;
-  avg_rating?: number | null;
-}): PlayerCardMetrics {
+export type FriendComparisonMode = "outfield" | "goalkeepers" | "mixed";
+
+export function getFriendComparisonMode(
+  myPosition?: PlayerPosition | null,
+  friendPosition?: PlayerPosition | null,
+): FriendComparisonMode {
+  const meGk = myPosition === "gk";
+  const friendGk = friendPosition === "gk";
+  if (meGk && friendGk) return "goalkeepers";
+  if (meGk || friendGk) return "mixed";
+  return "outfield";
+}
+
+export function computeCardFromAggregate(
+  agg: {
+    played: number;
+    wins: number;
+    draws: number;
+    losses: number;
+    win_rate: number;
+    goals: number;
+    assists: number;
+    mvps: number;
+    streak: number;
+    avg_rating?: number | null;
+    saves?: number | null;
+    saves_matches?: number | null;
+    clean_sheets?: number | null;
+  },
+  position: PlayerPosition = "mid",
+): PlayerCardMetrics {
   const played = Math.max(0, agg.played);
+  const isGk = position === "gk";
   if (played === 0) {
-    return computeCardFromMatches([], "mid", 0);
+    return computeCardFromMatches([], position, 0);
   }
 
   const winRate = agg.win_rate;
   const gpg = agg.goals / played;
   const apg = agg.assists / played;
   const mvpRate = agg.mvps / played;
+  const savesTotal = Math.max(0, agg.saves ?? 0);
+  const savesMatches = Math.max(0, agg.saves_matches ?? 0);
+  const cleanSheets = Math.max(0, agg.clean_sheets ?? 0);
+  const savesPg = savesMatches > 0 ? savesTotal / savesMatches : 0;
+  const cleanRate = cleanSheets / played;
+
   const avgRating =
     typeof agg.avg_rating === "number" && agg.avg_rating >= 1 && agg.avg_rating <= 10
       ? agg.avg_rating
-      : Math.min(9.2, 6.2 + (winRate / 100) * 1.6 + Math.min(1.4, (gpg + apg * 0.6) * 0.55));
+      : isGk
+        ? Math.min(9.2, 6.2 + (winRate / 100) * 1.5 + Math.min(1.5, cleanRate * 1.2 + (savesPg / 8) * 0.7))
+        : Math.min(9.2, 6.2 + (winRate / 100) * 1.6 + Math.min(1.4, (gpg + apg * 0.6) * 0.55));
 
-  const golStat = clampStat(42 + Math.min(1, gpg / 2.2) * 56);
-  const asiStat = clampStat(42 + Math.min(1, apg / 1.5) * 56);
   const vicStat = clampStat(42 + winRate * 0.56);
   const punStat = clampStat(avgRating * 9.8);
   const mvpStat = clampStat(48 + Math.min(1, mvpRate * 1.4) * 50);
   const racStat = clampStat(46 + Math.min(1, agg.streak / 6) * 52);
 
-  const impactPg = gpg + apg * 0.7;
-  const rawOvr =
-    58 +
-    (winRate / 100) * 13 +
-    ((avgRating - 4) / 6) * 12 +
-    Math.min(1, impactPg / 2.6) * 11 +
-    Math.min(1, mvpRate * 1.5) * 5;
+  let stats: PlayerCardMetrics["stats"];
+  let rawOvr: number;
+
+  if (isGk) {
+    const ataStat = clampStat(48 + Math.min(1, savesPg / 9) * 50);
+    const cerStat = clampStat(44 + Math.min(1, cleanRate * 1.45) * 54);
+    stats = [
+      { code: "ATA", label: "Atajadas", value: ataStat },
+      { code: "CER", label: "Arco en 0", value: cerStat },
+      { code: "VIC", label: "Victorias", value: vicStat },
+      { code: "PUN", label: "Puntaje", value: punStat },
+      { code: "MVP", label: "Premios MVP", value: mvpStat },
+      { code: "RAC", label: "Racha", value: racStat },
+    ];
+    rawOvr =
+      58 +
+      (winRate / 100) * 13 +
+      ((avgRating - 4) / 6) * 12 +
+      Math.min(1, cleanRate * 1.3) * 7 +
+      Math.min(1, savesPg / 8) * 5 +
+      Math.min(1, mvpRate * 1.5) * 4;
+  } else {
+    const golStat = clampStat(42 + Math.min(1, gpg / 2.2) * 56);
+    const asiStat = clampStat(42 + Math.min(1, apg / 1.5) * 56);
+    stats = [
+      { code: "GOL", label: "Goles", value: golStat },
+      { code: "ASI", label: "Asistencias", value: asiStat },
+      { code: "VIC", label: "Victorias", value: vicStat },
+      { code: "PUN", label: "Puntaje", value: punStat },
+      { code: "MVP", label: "Premios MVP", value: mvpStat },
+      { code: "RAC", label: "Racha", value: racStat },
+    ];
+    const impactPg = gpg + apg * 0.7;
+    rawOvr =
+      58 +
+      (winRate / 100) * 13 +
+      ((avgRating - 4) / 6) * 12 +
+      Math.min(1, impactPg / 2.6) * 11 +
+      Math.min(1, mvpRate * 1.5) * 5;
+  }
 
   const confidence = Math.min(1, played / 5);
   const ovr = clampStat(64 * (1 - confidence) + rawOvr * confidence, 58, 99);
@@ -739,14 +834,7 @@ export function computeCardFromAggregate(agg: {
     ovr,
     played,
     winRate,
-    stats: [
-      { code: "GOL", label: "Goles", value: golStat },
-      { code: "ASI", label: "Asistencias", value: asiStat },
-      { code: "VIC", label: "Victorias", value: vicStat },
-      { code: "PUN", label: "Puntaje", value: punStat },
-      { code: "MVP", label: "Premios MVP", value: mvpStat },
-      { code: "RAC", label: "Racha", value: racStat },
-    ],
+    stats,
     unlockedThemes,
     recommendedTheme: unlockedThemes[unlockedThemes.length - 1] ?? "emerald",
   };

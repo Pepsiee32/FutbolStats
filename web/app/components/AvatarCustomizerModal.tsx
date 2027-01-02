@@ -5,7 +5,6 @@ import type { PlayerPosition } from "@/services/matches";
 import type { PreferredFoot } from "@/services/profile";
 import {
   ACCESSORIES,
-  AVATAR_PRESETS,
   CARD_THEMES,
   EXPRESSIONS,
   FACIAL_HAIRS,
@@ -19,10 +18,9 @@ import {
   type PlayerCardMetrics,
 } from "@/utils/playerCard";
 import { IconCheck, IconLock, IconRefresh, IconX } from "./Icons";
-import PlayerAvatar from "./PlayerAvatar";
 import PlayerCard from "./PlayerCard";
 
-type EditorTab = "presets" | "face" | "jersey" | "card";
+type EditorTab = "face" | "jersey" | "card";
 
 type AvatarCustomizerModalProps = {
   open: boolean;
@@ -38,7 +36,6 @@ type AvatarCustomizerModalProps = {
 };
 
 const TABS: ReadonlyArray<{ id: EditorTab; label: string }> = [
-  { id: "presets", label: "Presets" },
   { id: "face", label: "Cara y pelo" },
   { id: "jersey", label: "Camiseta" },
   { id: "card", label: "Carta" },
@@ -57,7 +54,7 @@ export default function AvatarCustomizerModal({
   onSave,
 }: AvatarCustomizerModalProps) {
   const [draft, setDraft] = useState<PlayerAvatarConfig>(initialAvatar);
-  const [activeTab, setActiveTab] = useState<EditorTab>("presets");
+  const [activeTab, setActiveTab] = useState<EditorTab>("face");
 
   useEffect(() => {
     if (!open) return;
@@ -96,7 +93,7 @@ export default function AvatarCustomizerModal({
               Personalizar figurita
             </h3>
             <p className="text-xs text-[#8fa196]">
-              Elegí un preset rápido o armá tu personaje. Tus amigos la verán en el ranking.
+              Armá tu personaje y tu camiseta. Tus amigos la verán en Amigos.
             </p>
           </div>
 
@@ -143,7 +140,7 @@ export default function AvatarCustomizerModal({
             <div
               role="tablist"
               aria-label="Categorías de personalización"
-              className="grid grid-cols-4 gap-1 p-1 rounded-xl bg-[#04120a] border border-white/[0.08]"
+              className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-[#04120a] border border-white/[0.08]"
             >
               {TABS.map((t) => {
                 const active = activeTab === t.id;
@@ -166,48 +163,7 @@ export default function AvatarCustomizerModal({
               })}
             </div>
 
-            {/* Tab 1: Presets */}
-            {activeTab === "presets" && (
-              <div className="space-y-3">
-                <p className="text-xs text-[#8fa196]">
-                  Arrancá desde un estilo predeterminado y después retocalo a tu gusto.
-                </p>
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
-                  {AVATAR_PRESETS.map((preset) => {
-                    const effectiveTheme = unlockedSet.has(preset.config.cardTheme)
-                      ? preset.config.cardTheme
-                      : draft.cardTheme;
-                    const previewConfig: PlayerAvatarConfig = {
-                      ...preset.config,
-                      cardTheme: effectiveTheme,
-                    };
-                    const isMatch =
-                      draft.hairStyle === preset.config.hairStyle &&
-                      draft.facialHair === preset.config.facialHair &&
-                      draft.jerseyPattern === preset.config.jerseyPattern &&
-                      draft.jerseyPrimary === preset.config.jerseyPrimary;
-
-                    return (
-                      <button
-                        key={preset.id}
-                        type="button"
-                        onClick={() => setDraft(previewConfig)}
-                        className={`p-3 rounded-xl border flex flex-col items-center gap-2 transition-colors cursor-pointer ${
-                          isMatch
-                            ? "bg-emerald-500/15 border-emerald-500/60"
-                            : "bg-[#0d1d14] border-white/[0.08] hover:border-white/25"
-                        }`}
-                      >
-                        <PlayerAvatar config={previewConfig} size={64} />
-                        <span className="text-xs font-semibold text-white">{preset.label}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
-
-            {/* Tab 2: Face & Hair */}
+            {/* Tab 1: Face & Hair */}
             {activeTab === "face" && (
               <div className="space-y-4">
                 {/* Skin Tone */}

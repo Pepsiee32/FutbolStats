@@ -7,12 +7,13 @@ import {
   type CompareSide,
   type FriendRow,
 } from "@/services/friends";
-import type { PlayerPosition } from "@/services/matches";
+import { positionLabel, type PlayerPosition } from "@/services/matches";
 import type { PreferredFoot } from "@/services/profile";
 import { fmtMatchDate } from "@/utils/dates";
 import {
   computeCardFromAggregate,
   defaultAvatarFromSeed,
+  getFriendComparisonMode,
   type PlayerAvatarConfig,
 } from "@/utils/playerCard";
 import ConfirmDialog from "./ConfirmDialog";
@@ -114,10 +115,14 @@ export default function FriendsPanel({
     (async () => {
       try {
         setComparing(true);
+        setError(null);
         const data = await friendsApi.compare(selectedId, season, format);
         if (!cancelled) setCompare(data);
       } catch (e: unknown) {
-        if (!cancelled) setError(errorMessage(e, "No se pudo comparar"));
+        if (!cancelled) {
+          setCompare(null);
+          setError(errorMessage(e, "No se pudo comparar"));
+        }
       } finally {
         if (!cancelled) setComparing(false);
       }
@@ -258,80 +263,153 @@ export default function FriendsPanel({
   const myCompareLabel = effectiveName || mine?.display_name?.trim() || "Vos";
   const myJersey = formatJersey(myJerseyNumber || mine?.jersey_number);
   const friendJersey = formatJersey(theirs?.jersey_number || selected?.jersey_number);
+  const myEffectivePos: PlayerPosition = mine?.default_position ?? myPosition;
+  const friendEffectivePos: PlayerPosition =
+    theirs?.default_position ?? selected?.default_position ?? "mid";
+  const comparisonMode = getFriendComparisonMode(myEffectivePos, friendEffectivePos);
+
   const friendAvatar = selected
     ? (theirs?.avatar_config ?? selected.avatar_config ?? defaultAvatarFromSeed(selected.user_id))
     : null;
-  const myCardMetrics = mine ? computeCardFromAggregate(mine) : null;
-  const friendCardMetrics = theirs ? computeCardFromAggregate(theirs) : null;
+  const myCardMetrics = mine ? computeCardFromAggregate(mine, myEffectivePos) : null;
+  const friendCardMetrics = theirs ? computeCardFromAggregate(theirs, friendEffectivePos) : null;
+
+  const hasRatings =
+    typeof mine?.avg_rating === "number" || typeof theirs?.avg_rating === "number";
 
   const comparisonMetrics =
     mine && theirs
-      ? [
-          {
-            label: "Partidos jugados",
-            mine: mine.played,
-            theirs: theirs.played,
-            digits: 0,
-            suffix: "",
-            compare: false,
-          },
-          {
-            label: "Efectividad",
-            mine: mine.win_rate,
-            theirs: theirs.win_rate,
-            digits: 0,
-            suffix: "%",
-            compare: true,
-          },
-          {
-            label: "Goles totales",
-            mine: mine.goals,
-            theirs: theirs.goals,
-            digits: 0,
-            suffix: "",
-            compare: true,
-          },
-          {
-            label: "Goles por partido",
-            mine: perGame(mine.goals, mine.played),
-            theirs: perGame(theirs.goals, theirs.played),
-            digits: 2,
-            suffix: "",
-            compare: true,
-          },
-          {
-            label: "Asistencias totales",
-            mine: mine.assists,
-            theirs: theirs.assists,
-            digits: 0,
-            suffix: "",
-            compare: true,
-          },
-          {
-            label: "Asistencias por partido",
-            mine: perGame(mine.assists, mine.played),
-            theirs: perGame(theirs.assists, theirs.played),
-            digits: 2,
-            suffix: "",
-            compare: true,
-          },
-          {
-            label: "Premios MVP",
-            mine: mine.mvps,
-            theirs: theirs.mvps,
-            digits: 0,
-            suffix: "",
-            compare: true,
-          },
-          {
-            label: "Racha actual",
-            mine: mine.streak,
-            theirs: theirs.streak,
-            digits: 0,
-            suffix: "",
-            compare: true,
-          },
-        ]
+      ? (() => {
+          const base = [
+            {
+              label: "Partidos jugados",
+              mine: mine.played,
+              theirs: theirs.played,
+              digits: 0,
+              suffix: "",
+              compare: false,
+            },
+            {
+              label: "Efectividad",
+              mine: mine.win_rate,
+              theirs: theirs.win_rate,
+              digits: 0,
+              suffix: "%",
+              compare: true,
+            },
+            ...(hasRatings
+              ? [
+                  {
+                    label: "Puntaje promedio",
+                    mine: mine.avg_rating ?? 0,
+                    theirs: theirs.avg_rating ?? 0,
+                    digits: 1,
+                    suffix: "",
+                    compare: true,
+                  },
+                ]
+              : []),
+          ];
+
+          const tail = [
+            {
+              label: "Premios MVP",
+              mine: mine.mvps,
+              theirs: theirs.mvps,
+              digits: 0,
+              suffix: "",
+              compare: true,
+            },
+            {
+              label: "Racha actual",
+              mine: mine.streak,
+              theirs: theirs.streak,
+              digits: 0,
+              suffix: "",
+              compare: true,
+            },
+          ];
+
+          if (comparisonMode === "mixed") {
+            return [...base, ...tail];
+          }
+
+          if (comparisonMode === "goalkeepers") {
+            return [
+              ...base,
+              {
+                label: "Atajadas totales",
+                mine: mine.saves,
+                theirs: theirs.saves,
+                digits: 0,
+                suffix: "",
+                compare: true,
+              },
+              {
+                label: "Atajadas por partido",
+                mine: perGame(mine.saves, mine.saves_matches || mine.played),
+                theirs: perGame(theirs.saves, theirs.saves_matches || theirs.played),
+                digits: 1,
+                suffix: "",
+                compare: true,
+              },
+              {
+                label: "Vallas invictas",
+                mine: mine.clean_sheets,
+                theirs: theirs.clean_sheets,
+                digits: 0,
+                suffix: "",
+                compare: true,
+              },
+              {
+                label: "% arcos en cero",
+                mine: perGame(mine.clean_sheets * 100, mine.played),
+                theirs: perGame(theirs.clean_sheets * 100, theirs.played),
+                digits: 0,
+                suffix: "%",
+                compare: true,
+              },
+              ...tail,
+            ];
+          }
+
+          return [
+            ...base,
+            {
+              label: "Goles totales",
+              mine: mine.goals,
+              theirs: theirs.goals,
+              digits: 0,
+              suffix: "",
+              compare: true,
+            },
+            {
+              label: "Goles por partido",
+              mine: perGame(mine.goals, mine.played),
+              theirs: perGame(theirs.goals, theirs.played),
+              digits: 2,
+              suffix: "",
+              compare: true,
+            },
+            {
+              label: "Asistencias totales",
+              mine: mine.assists,
+              theirs: theirs.assists,
+              digits: 0,
+              suffix: "",
+              compare: true,
+            },
+            {
+              label: "Asistencias por partido",
+              mine: perGame(mine.assists, mine.played),
+              theirs: perGame(theirs.assists, theirs.played),
+              digits: 2,
+              suffix: "",
+              compare: true,
+            },
+            ...tail,
+          ];
+        })()
       : [];
 
   return (
@@ -861,6 +939,103 @@ export default function FriendsPanel({
                           );
                         })}
                       </div>
+                      {/* Mixed matchup (Outfield vs Goalkeeper): fair role-specific summary */}
+                      {comparisonMode === "mixed" && (
+                        <div className="pt-5 border-t border-white/[0.08] space-y-3">
+                          <div className="flex items-baseline justify-between gap-2">
+                            <p className="text-xs font-semibold text-white">Especialidad por puesto</p>
+                            <p className="text-[11px] text-[#7c8f84]">
+                              {positionLabel(myEffectivePos)} vs {positionLabel(friendEffectivePos)}
+                            </p>
+                          </div>
+
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                            {[
+                              {
+                                key: "me",
+                                name: myCompareLabel,
+                                pos: myEffectivePos,
+                                side: mine,
+                                accent: "text-white",
+                              },
+                              {
+                                key: "friend",
+                                name: selected.display_name,
+                                pos: friendEffectivePos,
+                                side: theirs,
+                                accent: "text-emerald-300",
+                              },
+                            ].map((entry) => {
+                              const isGk = entry.pos === "gk";
+                              return (
+                                <div
+                                  key={entry.key}
+                                  className="pt-3 border-t border-white/[0.06] space-y-2"
+                                >
+                                  <div className="flex items-baseline justify-between gap-2">
+                                    <span className={`text-xs font-semibold truncate ${entry.accent}`}>
+                                      {entry.name}
+                                    </span>
+                                    <span className="text-[11px] text-[#7c8f84] shrink-0">
+                                      {positionLabel(entry.pos)}
+                                    </span>
+                                  </div>
+
+                                  {isGk ? (
+                                    <div className="grid grid-cols-3 gap-2 font-mono-num">
+                                      <div>
+                                        <p className="text-sm font-bold text-white">
+                                          {entry.side.saves}
+                                        </p>
+                                        <p className="text-[11px] text-[#7c8f84]">Atajadas</p>
+                                      </div>
+                                      <div>
+                                        <p className="text-sm font-bold text-white">
+                                          {perGame(
+                                            entry.side.saves,
+                                            entry.side.saves_matches || entry.side.played,
+                                          ).toFixed(1)}
+                                        </p>
+                                        <p className="text-[11px] text-[#7c8f84]">Ataj./PJ</p>
+                                      </div>
+                                      <div>
+                                        <p className="text-sm font-bold text-emerald-400">
+                                          {entry.side.clean_sheets}
+                                        </p>
+                                        <p className="text-[11px] text-[#7c8f84]">Arcos en 0</p>
+                                      </div>
+                                    </div>
+                                  ) : (
+                                    <div className="grid grid-cols-3 gap-2 font-mono-num">
+                                      <div>
+                                        <p className="text-sm font-bold text-white">
+                                          {entry.side.goals}
+                                        </p>
+                                        <p className="text-[11px] text-[#7c8f84]">Goles</p>
+                                      </div>
+                                      <div>
+                                        <p className="text-sm font-bold text-white">
+                                          {entry.side.assists}
+                                        </p>
+                                        <p className="text-[11px] text-[#7c8f84]">Asist.</p>
+                                      </div>
+                                      <div>
+                                        <p className="text-sm font-bold text-emerald-400">
+                                          {perGame(
+                                            entry.side.goals + entry.side.assists,
+                                            entry.side.played,
+                                          ).toFixed(2)}
+                                        </p>
+                                        <p className="text-[11px] text-[#7c8f84]">G+A / PJ</p>
+                                      </div>
+                                    </div>
+                                  )}
+                                </div>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      )}
                     </>
                   )}
                 </>

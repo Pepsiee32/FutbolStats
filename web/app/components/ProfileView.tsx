@@ -298,8 +298,6 @@ export default function ProfileView({
             preferredFoot={draft.preferredFoot}
             avatar={draft.avatar}
             metrics={cardMetrics}
-            showDownloadButton
-            onDownloadError={(msg) => onToast("error", msg)}
           />
 
           <div className="flex flex-wrap items-center justify-center gap-x-2.5 gap-y-1 text-xs text-[#c7d3cc] pt-3 border-t border-white/[0.08]">
