@@ -7,7 +7,10 @@ import {
   type PlayerPosition,
 } from "@/services/matches";
 import { validateMatchConsistency, type MatchValidationField } from "@/utils/stats";
+import type { TrophyStyleId } from "@/utils/trophies";
 import MatchPositionVenueFields from "./MatchPositionVenueFields";
+import MatchChampionFields from "./MatchChampionFields";
+import TrophyArtwork from "./TrophyArtwork";
 import { IconAlertTriangle, IconStar } from "./Icons";
 
 type MatchFormViewProps = {
@@ -38,6 +41,13 @@ type MatchFormViewProps = {
   onSelfRatingChange: (n: number) => void;
   isMvp: boolean;
   onToggleMvp: () => void;
+  isChampion: boolean;
+  onToggleChampion: () => void;
+  trophyName: string;
+  onTrophyNameChange: (v: string) => void;
+  trophyStyle: TrophyStyleId;
+  onTrophyStyleChange: (s: TrophyStyleId) => void;
+  trophySuggestions: string[];
   notes: string;
   onNotesChange: (v: string) => void;
   saving: boolean;
@@ -83,6 +93,13 @@ export default function MatchFormView({
   onSelfRatingChange,
   isMvp,
   onToggleMvp,
+  isChampion,
+  onToggleChampion,
+  trophyName,
+  onTrophyNameChange,
+  trophyStyle,
+  onTrophyStyleChange,
+  trophySuggestions,
   notes,
   onNotesChange,
   saving,
@@ -98,6 +115,7 @@ export default function MatchFormView({
     field: MatchValidationField;
     message: string;
   } | null>(null);
+  const [trophyError, setTrophyError] = useState<string | null>(null);
   const dateInputRef = useRef<HTMLInputElement>(null);
   const opponentInputRef = useRef<HTMLInputElement>(null);
 
@@ -129,7 +147,24 @@ export default function MatchFormView({
       return;
     }
 
+    if ((matchType === "tournament" || matchType === "cup") && isChampion) {
+      if (trophyName.replace(/\s+/g, " ").trim().length < 2) {
+        e.preventDefault();
+        const msg = "Ingresá el nombre del torneo o copa (mínimo 2 caracteres)";
+        setValidationError(null);
+        setTrophyError(msg);
+        onToastError(msg);
+        const el = document.getElementById("match-trophy-name");
+        if (el) {
+          el.scrollIntoView({ behavior: "smooth", block: "center" });
+          el.focus({ preventScroll: true });
+        }
+        return;
+      }
+    }
+
     setValidationError(null);
+    setTrophyError(null);
     onSubmit(e);
   }
 
@@ -351,7 +386,10 @@ export default function MatchFormView({
                   <button
                     key={t.value}
                     type="button"
-                    onClick={() => onMatchTypeChange(t.value)}
+                    onClick={() => {
+                      setTrophyError(null);
+                      onMatchTypeChange(t.value);
+                    }}
                     className={`min-h-[44px] px-1.5 rounded-xl text-xs font-semibold border transition-colors whitespace-nowrap ${
                       matchType === t.value
                         ? "bg-emerald-500 text-black border-emerald-500"
@@ -553,7 +591,7 @@ export default function MatchFormView({
             <button
               type="button"
               onClick={onToggleMvp}
-              className={`w-full min-h-[44px] flex items-center justify-center gap-2 rounded-xl border text-xs font-semibold transition-colors ${
+              className={`w-full min-h-[44px] flex items-center justify-center gap-2 rounded-xl border text-xs font-semibold transition-colors cursor-pointer ${
                 isMvp
                   ? "bg-amber-400/15 border-amber-400/60 text-amber-300"
                   : "bg-[#111a15] border-white/[0.08] text-[#c7d3cc] hover:border-white/20"
@@ -562,6 +600,25 @@ export default function MatchFormView({
               <IconStar size={15} filled={isMvp} />
               <span>{isMvp ? "Elegido MVP del partido" : "Marcar como MVP del partido"}</span>
             </button>
+
+            <MatchChampionFields
+              matchType={matchType}
+              isChampion={isChampion}
+              onToggleChampion={() => {
+                setTrophyError(null);
+                onToggleChampion();
+              }}
+              trophyName={trophyName}
+              onTrophyNameChange={(v) => {
+                setTrophyError(null);
+                onTrophyNameChange(v);
+              }}
+              trophyStyle={trophyStyle}
+              onTrophyStyleChange={onTrophyStyleChange}
+              trophySuggestions={trophySuggestions}
+              error={trophyError}
+              onFocusChange={onFocusChange}
+            />
           </div>
 
           {/* Notas */}
@@ -670,6 +727,22 @@ export default function MatchFormView({
                   .filter(Boolean)
                   .join(" · ")}
               </p>
+            )}
+
+            {isChampion && (matchType === "tournament" || matchType === "cup") && (
+              <div className="pt-3 border-t border-white/[0.08]">
+                <div className="flex items-center gap-2.5 rounded-xl bg-amber-400/10 border border-amber-400/30 px-3 py-2.5">
+                  <TrophyArtwork style={trophyStyle} size={32} className="shrink-0" />
+                  <div className="min-w-0">
+                    <p className="text-[11px] font-semibold uppercase tracking-wider text-amber-300">
+                      Campeón
+                    </p>
+                    <p className="text-xs font-semibold text-white truncate">
+                      {trophyName.trim() || (matchType === "cup" ? "Copa sin nombre" : "Torneo sin nombre")}
+                    </p>
+                  </div>
+                </div>
+              </div>
             )}
           </div>
 

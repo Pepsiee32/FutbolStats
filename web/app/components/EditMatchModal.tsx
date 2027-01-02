@@ -2,21 +2,42 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { Match, MatchType, PlayerPosition, UpdateMatchRequest } from "@/services/matches";
+import type { Trophy } from "@/services/trophies";
 import { extractDatePart, todayLocalIso, toStableIsoDate } from "@/utils/dates";
 import { validateMatchConsistency, type MatchValidationField } from "@/utils/stats";
+import {
+  defaultTrophyStyleForCompetition,
+  type TrophyCompetitionType,
+  type TrophyStyleId,
+} from "@/utils/trophies";
 import MatchPositionVenueFields from "./MatchPositionVenueFields";
+import MatchChampionFields from "./MatchChampionFields";
 import { IconAlertTriangle, IconStar, IconX } from "./Icons";
+
+export type MatchTrophyEditPayload = {
+  name: string;
+  style: TrophyStyleId;
+  competition_type: TrophyCompetitionType;
+};
 
 type EditMatchModalProps = {
   match: Match | null;
+  existingTrophy: Trophy | null;
+  trophySuggestions: string[];
   ratingColor: (score: number | null | undefined) => string;
   onClose: () => void;
-  onSave: (id: string, payload: UpdateMatchRequest) => Promise<void>;
+  onSave: (
+    id: string,
+    payload: UpdateMatchRequest,
+    trophyPayload: MatchTrophyEditPayload | null,
+  ) => Promise<void>;
   onError: (msg: string) => void;
 };
 
 export default function EditMatchModal({
   match,
+  existingTrophy,
+  trophySuggestions,
   ratingColor,
   onClose,
   onSave,
@@ -44,6 +65,15 @@ export default function EditMatchModal({
     () => match?.selfRating ?? match?.self_rating ?? 7,
   );
   const [isMvp, setIsMvp] = useState(() => Boolean(match?.isMvp ?? match?.is_mvp));
+  const [isChampion, setIsChampion] = useState(() => Boolean(existingTrophy));
+  const [trophyName, setTrophyName] = useState(() => existingTrophy?.name ?? "");
+  const [trophyStyle, setTrophyStyle] = useState<TrophyStyleId>(() => {
+    if (existingTrophy) return existingTrophy.style;
+    const mt = (match?.matchType ?? match?.match_type ?? "friendly") as MatchType;
+    return defaultTrophyStyleForCompetition(mt === "cup" ? "cup" : "tournament");
+  });
+  const [trophyStyleTouched, setTrophyStyleTouched] = useState(() => Boolean(existingTrophy));
+  const [trophyError, setTrophyError] = useState<string | null>(null);
   const [notes, setNotes] = useState(() => match?.notes ?? "");
   const [saving, setSaving] = useState(false);
   const [validationError, setValidationError] = useState<{
@@ -125,29 +155,52 @@ export default function EditMatchModal({
       return;
     }
 
+    const canHaveTrophy = matchType === "tournament" || matchType === "cup";
+    let trophyPayload: MatchTrophyEditPayload | null = null;
+    if (canHaveTrophy && isChampion) {
+      const cleanName = trophyName.replace(/\s+/g, " ").trim();
+      if (cleanName.length < 2) {
+        const msg = "Ingresá el nombre del torneo o copa (mínimo 2 caracteres)";
+        setValidationError(null);
+        setTrophyError(msg);
+        onError(msg);
+        return;
+      }
+      trophyPayload = {
+        name: cleanName,
+        style: trophyStyle,
+        competition_type: matchType,
+      };
+    }
+
     setValidationError(null);
+    setTrophyError(null);
 
     const result = goalsScored > goalsConceded ? 1 : goalsScored < goalsConceded ? -1 : 0;
 
     try {
       setSaving(true);
-      await onSave(match.id, {
-        date: toStableIsoDate(date),
-        opponent: opponent.trim(),
-        format,
-        matchType,
-        goalsScored,
-        goalsConceded,
-        goals,
-        assists,
-        result,
-        isMvp,
-        is_mvp: isMvp,
-        selfRating,
-        position,
-        saves: position === "gk" ? saves : null,
-        notes: notes.trim() || null,
-      });
+      await onSave(
+        match.id,
+        {
+          date: toStableIsoDate(date),
+          opponent: opponent.trim(),
+          format,
+          matchType,
+          goalsScored,
+          goalsConceded,
+          goals,
+          assists,
+          result,
+          isMvp,
+          is_mvp: isMvp,
+          selfRating,
+          position,
+          saves: position === "gk" ? saves : null,
+          notes: notes.trim() || null,
+        },
+        trophyPayload,
+      );
     } finally {
       setSaving(false);
     }
@@ -278,7 +331,16 @@ export default function EditMatchModal({
               </label>
               <select
                 value={matchType}
-                onChange={(e) => setMatchType(e.target.value as MatchType)}
+                onChange={(e) => {
+                  const next = e.target.value as MatchType;
+                  setMatchType(next);
+                  setTrophyError(null);
+                  if (next === "friendly") {
+                    setIsChampion(false);
+                  } else if (!trophyStyleTouched) {
+                    setTrophyStyle(defaultTrophyStyleForCompetition(next));
+                  }
+                }}
                 className="w-full h-11 px-3 rounded-lg text-xs font-semibold border border-white/[0.08] outline-none focus:border-emerald-500"
               >
                 <option value="friendly">Amistoso</option>
@@ -427,7 +489,7 @@ export default function EditMatchModal({
             <button
               type="button"
               onClick={() => setIsMvp((v) => !v)}
-              className={`w-full h-11 rounded-xl border text-xs font-semibold inline-flex items-center justify-center gap-2 ${
+              className={`w-full h-11 rounded-xl border text-xs font-semibold inline-flex items-center justify-center gap-2 cursor-pointer ${
                 isMvp
                   ? "bg-amber-400/15 border-amber-400/60 text-amber-300"
                   : "bg-[#111a15] border-white/[0.08] text-[#c7d3cc]"
@@ -436,6 +498,28 @@ export default function EditMatchModal({
               <IconStar size={14} filled={isMvp} />
               <span>{isMvp ? "MVP del partido" : "Marcar como MVP"}</span>
             </button>
+
+            <MatchChampionFields
+              matchType={matchType}
+              isChampion={isChampion}
+              onToggleChampion={() => {
+                setTrophyError(null);
+                setIsChampion((v) => !v);
+              }}
+              trophyName={trophyName}
+              onTrophyNameChange={(v) => {
+                setTrophyError(null);
+                setTrophyName(v);
+              }}
+              trophyStyle={trophyStyle}
+              onTrophyStyleChange={(s) => {
+                setTrophyStyleTouched(true);
+                setTrophyStyle(s);
+              }}
+              trophySuggestions={trophySuggestions}
+              error={trophyError}
+              inputId="edit-match-trophy-name"
+            />
           </div>
 
           <div>

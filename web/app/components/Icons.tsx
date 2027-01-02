@@ -277,3 +277,13 @@ export function IconChevronDown({ className, size = 15 }: IconProps) {
     </svg>
   );
 }
+
+export function IconCard({ className, size = 16 }: IconProps) {
+  return (
+    <svg {...base(size, className)}>
+      <rect width="14" height="18" x="5" y="3" rx="2.5" />
+      <circle cx="12" cy="9.5" r="2.25" />
+      <path d="M8.5 16.5c.7-1.6 2-2.5 3.5-2.5s2.8.9 3.5 2.5" />
+    </svg>
+  );
+}

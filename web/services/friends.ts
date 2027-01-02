@@ -55,6 +55,11 @@ export type CompareSide = {
   clean_sheets: number;
 };
 
+export type LeaderboardEntry = Omit<CompareSide, "side"> & {
+  user_id: string;
+  is_me: boolean;
+};
+
 export const SETUP_ERROR = "SETUP";
 
 const INVITE_TOKEN_RE = /^[A-Za-z0-9_-]{8,128}$/;
@@ -282,5 +287,91 @@ export const friendsApi = {
       saves_matches: num(row.saves_matches),
       clean_sheets: num(row.clean_sheets),
     }));
+  },
+
+  leaderboard: async (
+    season: number | "all",
+    format: number | "all",
+    fallbackFriends: FriendRow[] = [],
+  ): Promise<LeaderboardEntry[]> => {
+    const { data, error } = await supabase.rpc("friends_leaderboard", {
+      p_season: season === "all" ? null : season,
+      p_format: format === "all" ? null : format,
+    });
+
+    if (!error) {
+      return ((data as LeaderboardEntry[] | null) ?? []).map((row) => ({
+        user_id: String(row.user_id ?? ""),
+        is_me: Boolean(row.is_me),
+        display_name: row.display_name,
+        jersey_number: typeof row.jersey_number === "string" ? row.jersey_number : null,
+        default_position: parseOptionalPosition(row.default_position),
+        preferred_foot: parseOptionalFoot(row.preferred_foot),
+        avatar_config: parseOptionalAvatar(row.avatar_config),
+        avg_rating:
+          typeof row.avg_rating === "number" && Number.isFinite(row.avg_rating)
+            ? row.avg_rating
+            : row.avg_rating !== null &&
+                row.avg_rating !== undefined &&
+                Number.isFinite(Number(row.avg_rating))
+              ? Number(row.avg_rating)
+              : null,
+        played: num(row.played),
+        wins: num(row.wins),
+        draws: num(row.draws),
+        losses: num(row.losses),
+        win_rate: num(row.win_rate),
+        goals: num(row.goals),
+        assists: num(row.assists),
+        mvps: num(row.mvps),
+        streak: num(row.streak),
+        saves: num(row.saves),
+        saves_matches: num(row.saves_matches),
+        clean_sheets: num(row.clean_sheets),
+      }));
+    }
+
+    // Graceful fallback if migration 013 hasn't been executed yet: assemble from existing compare_with_friend RPC
+    if (isMissingFunction(error)) {
+      const accepted = fallbackFriends
+        .filter((f) => f.status === "accepted")
+        .slice(0, 20);
+      if (accepted.length === 0) return [];
+
+      const pairs = await Promise.all(
+        accepted.map(async (friend) => {
+          const sides = await friendsApi.compare(friend.user_id, season, format);
+          return { friend, sides };
+        }),
+      );
+
+      const entries: LeaderboardEntry[] = [];
+      let meAdded = false;
+
+      for (const { friend, sides } of pairs) {
+        const meSide = sides.find((s) => s.side === "me");
+        const friendSide = sides.find((s) => s.side === "friend");
+        if (meSide && !meAdded) {
+          meAdded = true;
+          const { side: _s, ...rest } = meSide;
+          void _s;
+          entries.push({ ...rest, user_id: "me", is_me: true });
+        }
+        if (friendSide) {
+          const { side: _s, ...rest } = friendSide;
+          void _s;
+          entries.push({
+            ...rest,
+            display_name: rest.display_name || friend.display_name,
+            user_id: friend.user_id,
+            is_me: false,
+          });
+        }
+      }
+      return entries;
+    }
+
+    raise(error);
+    return [];
   },
 };

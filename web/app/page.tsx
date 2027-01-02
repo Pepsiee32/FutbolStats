@@ -18,12 +18,23 @@ import {
   type UserProfilePrefs,
 } from "@/services/profile";
 import {
+  clearLocalTrophies,
+  trophiesApi,
+  type Trophy,
+  type TrophyInput,
+} from "@/services/trophies";
+import {
   fmtMatchDate,
   getMatchYear,
   todayLocalIso,
   toStableIsoDate,
 } from "@/utils/dates";
 import { validateMatchConsistency } from "@/utils/stats";
+import {
+  defaultTrophyStyleForCompetition,
+  extractTrophyNameSuggestions,
+  type TrophyStyleId,
+} from "@/utils/trophies";
 import DashboardOverview from "./components/DashboardOverview";
 import MatchFormView from "./components/MatchFormView";
 import StatsView from "./components/StatsView";
@@ -37,10 +48,10 @@ import AchievementsView, {
 } from "./components/AchievementsView";
 import FriendsPanel from "./components/FriendsPanel";
 import ProfileView from "./components/ProfileView";
+import ProfileMenu, { type ProfileSectionId } from "./components/ProfileMenu";
 import ProfileOnboarding from "./components/ProfileOnboarding";
-import EditMatchModal from "./components/EditMatchModal";
+import EditMatchModal, { type MatchTrophyEditPayload } from "./components/EditMatchModal";
 import FeedbackModal from "./components/FeedbackModal";
-import PlayerAvatar from "./components/PlayerAvatar";
 import {
   IconChart,
   IconHistory,
@@ -74,11 +85,26 @@ const VALID_TABS: ReadonlySet<TabId> = new Set<TabId>([
   "perfil",
 ]);
 
+const VALID_PROFILE_SECTIONS: ReadonlySet<ProfileSectionId> = new Set<ProfileSectionId>([
+  "figurita",
+  "vitrina",
+  "cuenta",
+]);
+
 function readTabFromUrl(): TabId {
   if (typeof window === "undefined") return "inicio";
   const raw = new URLSearchParams(window.location.search).get("tab");
   if (raw && VALID_TABS.has(raw as TabId)) return raw as TabId;
   return "inicio";
+}
+
+function readProfileSectionFromUrl(): ProfileSectionId {
+  if (typeof window === "undefined") return "figurita";
+  const raw = new URLSearchParams(window.location.search).get("section");
+  if (raw && VALID_PROFILE_SECTIONS.has(raw as ProfileSectionId)) {
+    return raw as ProfileSectionId;
+  }
+  return "figurita";
 }
 
 type ToastState = {
@@ -151,7 +177,11 @@ export default function HomePage() {
   const { me, loading: authLoading, logout } = useAuth();
 
   const [tab, setTabState] = useState<TabId>(() => readTabFromUrl());
+  const [profileSection, setProfileSection] = useState<ProfileSectionId>(() =>
+    readProfileSectionFromUrl(),
+  );
   const [items, setItems] = useState<Match[]>([]);
+  const [trophies, setTrophies] = useState<Trophy[]>([]);
   const [loadingMatches, setLoadingMatches] = useState(true);
   const [savedRivals, setSavedRivals] = useState<string[]>([]);
   const [selectedRivalForH2H, setSelectedRivalForH2H] = useState<string | null>(null);
@@ -160,7 +190,7 @@ export default function HomePage() {
   const [profileVersion, setProfileVersion] = useState(0);
   const [loadedProfileUserId, setLoadedProfileUserId] = useState<string | null>(null);
 
-  // Sync tab navigation with URL (?tab=...) so Back/Forward & reload work naturally
+  // Sync tab navigation with URL (?tab=...&section=...) so Back/Forward & reload work naturally
   const navigateTab = useCallback((nextTab: TabId) => {
     setTabState(nextTab);
     if (typeof window !== "undefined") {
@@ -170,15 +200,37 @@ export default function HomePage() {
       } else {
         url.searchParams.set("tab", nextTab);
       }
+      if (nextTab !== "perfil") {
+        url.searchParams.delete("section");
+      }
       if (url.toString() !== window.location.href) {
         window.history.pushState({ tab: nextTab }, "", url.toString());
       }
     }
   }, []);
 
+  const navigateProfileSection = useCallback((nextSection: ProfileSectionId) => {
+    setTabState("perfil");
+    setProfileSection(nextSection);
+    if (typeof window !== "undefined") {
+      const url = new URL(window.location.href);
+      url.searchParams.set("tab", "perfil");
+      if (nextSection === "figurita") {
+        url.searchParams.delete("section");
+      } else {
+        url.searchParams.set("section", nextSection);
+      }
+      if (url.toString() !== window.location.href) {
+        window.history.pushState({ tab: "perfil", section: nextSection }, "", url.toString());
+      }
+      window.scrollTo({ top: 0 });
+    }
+  }, []);
+
   useEffect(() => {
     const onPopState = () => {
       setTabState(readTabFromUrl());
+      setProfileSection(readProfileSectionFromUrl());
     };
     window.addEventListener("popstate", onPopState);
     return () => window.removeEventListener("popstate", onPopState);
@@ -222,6 +274,10 @@ export default function HomePage() {
   const [saves, setSaves] = useState<number>(0);
   const [selfRating, setSelfRating] = useState<number>(7);
   const [isMvp, setIsMvp] = useState<boolean>(false);
+  const [isChampion, setIsChampion] = useState<boolean>(false);
+  const [trophyName, setTrophyName] = useState<string>("");
+  const [trophyStyle, setTrophyStyle] = useState<TrophyStyleId>("gold");
+  const [trophyStyleTouched, setTrophyStyleTouched] = useState<boolean>(false);
   const [notes, setNotes] = useState<string>("");
   const [savingMatch, setSavingMatch] = useState<boolean>(false);
 
@@ -257,18 +313,25 @@ export default function HomePage() {
 
     (async () => {
       try {
-        const [list, loadedProfile] = await Promise.all([
+        const [list, loadedProfile, loadedTrophies] = await Promise.all([
           matchesApi.list(),
           profileApi.load(currentUserId),
+          trophiesApi.list().catch(() => [] as Trophy[]),
         ]);
         if (cancelled) return;
 
         setItems(list);
+        setTrophies(loadedTrophies);
         setSavedRivals(loadedProfile.savedRivals);
         setProfilePrefs(loadedProfile.prefs);
         setProfileVersion((v) => v + 1);
         setFormat(loadedProfile.prefs.defaultFormat);
         setMatchType(loadedProfile.prefs.defaultMatchType);
+        setTrophyStyle(
+          defaultTrophyStyleForCompetition(
+            loadedProfile.prefs.defaultMatchType === "cup" ? "cup" : "tournament",
+          ),
+        );
         setPosition(loadedProfile.prefs.defaultPosition);
         if (loadedProfile.prefs.defaultOpponent) {
           setOpponent(loadedProfile.prefs.defaultOpponent);
@@ -377,6 +440,19 @@ export default function HomePage() {
       .slice(0, 6)
       .map((x) => x.name);
   }, [items]);
+
+  const trophyNameSuggestions = useMemo(
+    () => extractTrophyNameSuggestions(trophies),
+    [trophies],
+  );
+
+  const trophyByMatchId = useMemo(() => {
+    const map: Record<string, Trophy> = {};
+    for (const t of trophies) {
+      if (t.match_id) map[t.match_id] = t;
+    }
+    return map;
+  }, [trophies]);
 
   const scopedDashboardItems = useMemo(() => {
     return items.filter((m) => {
@@ -515,6 +591,31 @@ export default function HomePage() {
       const nextItems = [created, ...items];
       setItems(nextItems);
 
+      // Save trophy if champion in Tournament or Cup
+      let wonTrophy = false;
+      const isCompetitive = matchType === "tournament" || matchType === "cup";
+      if (isChampion && isCompetitive && trophyName.replace(/\s+/g, " ").trim().length >= 2) {
+        try {
+          const savedTrophy = await trophiesApi.upsertForMatch(created.id, {
+            name: trophyName,
+            style: trophyStyle,
+            year: getMatchYear(created.date) ?? new Date().getFullYear(),
+            competition_type: matchType,
+            opponent: trimmedOpponent,
+            score_label: `${goalsScored}–${goalsConceded}`,
+            match_date: created.date,
+            notes: notes.trim() || null,
+          });
+          setTrophies((prev) => [
+            savedTrophy,
+            ...prev.filter((t) => t.id !== savedTrophy.id && t.match_id !== created.id),
+          ]);
+          wonTrophy = true;
+        } catch {
+          showToast("error", "El partido se guardó, pero no se pudo registrar el trofeo");
+        }
+      }
+
       // Save rival if new
       if (!savedRivals.some((r) => r.toLowerCase() === trimmedOpponent.toLowerCase())) {
         persistRivals([...savedRivals, trimmedOpponent]);
@@ -527,6 +628,8 @@ export default function HomePage() {
       );
       if (newlyUnlocked.length > 0) {
         setUnlockQueue((prev) => [...prev, ...newlyUnlocked]);
+      } else if (wonTrophy) {
+        void triggerConfetti("legendary");
       }
 
       // Reset form using saved profile defaults
@@ -542,9 +645,17 @@ export default function HomePage() {
       setSaves(0);
       setSelfRating(7);
       setIsMvp(false);
+      setIsChampion(false);
+      setTrophyName("");
+      setTrophyStyle(
+        defaultTrophyStyleForCompetition(
+          profilePrefs.defaultMatchType === "cup" ? "cup" : "tournament",
+        ),
+      );
+      setTrophyStyleTouched(false);
       setNotes("");
 
-      showToast("success", "Partido guardado");
+      showToast("success", wonTrophy ? "¡Campeón! Partido y trofeo guardados" : "Partido guardado");
       navigateTab("inicio");
     } catch (err: unknown) {
       showToast("error", errorMessage(err, "Error al guardar el partido"));
@@ -553,12 +664,42 @@ export default function HomePage() {
     }
   }
 
-  async function handleSaveEdit(id: string, payload: UpdateMatchRequest) {
+  async function handleSaveEdit(
+    id: string,
+    payload: UpdateMatchRequest,
+    trophyPayload: MatchTrophyEditPayload | null,
+  ) {
     const prevAch = computeAchievements(items);
     try {
       const updated = await matchesApi.update(id, payload);
       const nextItems = items.map((m) => (m.id === updated.id ? updated : m));
       setItems(nextItems);
+
+      // Sync linked trophy if added, updated, or removed
+      const isCompetitive =
+        payload.matchType === "tournament" || payload.matchType === "cup";
+      if (trophyPayload && isCompetitive) {
+        const gf = updated.goalsScored ?? updated.goals_scored;
+        const ga = updated.goalsConceded ?? updated.goals_conceded;
+        const savedTrophy = await trophiesApi.upsertForMatch(updated.id, {
+          name: trophyPayload.name,
+          style: trophyPayload.style,
+          year: getMatchYear(updated.date) ?? new Date().getFullYear(),
+          competition_type: trophyPayload.competition_type,
+          opponent: updated.opponent ?? null,
+          score_label: typeof gf === "number" && typeof ga === "number" ? `${gf}–${ga}` : null,
+          match_date: updated.date,
+          notes: updated.notes ?? null,
+        });
+        setTrophies((prev) => [
+          savedTrophy,
+          ...prev.filter((t) => t.id !== savedTrophy.id && t.match_id !== updated.id),
+        ]);
+      } else if (trophyByMatchId[updated.id]) {
+        await trophiesApi.removeForMatch(updated.id);
+        setTrophies((prev) => prev.filter((t) => t.match_id !== updated.id));
+      }
+
       setEditingMatch(null);
 
       const nextAch = computeAchievements(nextItems);
@@ -579,9 +720,38 @@ export default function HomePage() {
     try {
       await matchesApi.remove(id);
       setItems((prev) => prev.filter((m) => m.id !== id));
+      if (trophyByMatchId[id]) {
+        await trophiesApi.removeForMatch(id).catch(() => {});
+        setTrophies((prev) => prev.filter((t) => t.match_id !== id));
+      }
       showToast("success", "Partido eliminado");
     } catch (err: unknown) {
       showToast("error", errorMessage(err, "No se pudo eliminar el partido"));
+    }
+  }
+
+  // Manual Trophy Cabinet CRUD
+  async function handleCreateTrophy(input: TrophyInput) {
+    const created = await trophiesApi.create(input);
+    setTrophies((prev) => [created, ...prev.filter((t) => t.id !== created.id)]);
+  }
+
+  async function handleUpdateTrophy(id: string, input: TrophyInput) {
+    const updated = await trophiesApi.update(id, input);
+    setTrophies((prev) => prev.map((t) => (t.id === id ? updated : t)));
+  }
+
+  async function handleDeleteTrophy(id: string) {
+    await trophiesApi.remove(id);
+    setTrophies((prev) => prev.filter((t) => t.id !== id));
+  }
+
+  function handleFormMatchTypeChange(nextType: MatchType) {
+    setMatchType(nextType);
+    if (nextType === "friendly") {
+      setIsChampion(false);
+    } else if (!trophyStyleTouched) {
+      setTrophyStyle(defaultTrophyStyleForCompetition(nextType));
     }
   }
 
@@ -655,7 +825,9 @@ export default function HomePage() {
       removeLocalStorage(`futstats:rivals:${userId}`);
     }
     clearLocalMatchExtras(userId);
+    clearLocalTrophies(userId);
     setItems([]);
+    setTrophies([]);
     setSavedRivals([]);
     setProfilePrefs(DEFAULT_PROFILE_PREFS);
     setLoadedProfileUserId(null);
@@ -772,35 +944,23 @@ export default function HomePage() {
         </nav>
 
         <div className="p-3 border-t border-white/[0.08] space-y-1">
-          <button
-            type="button"
-            onClick={() => navigateTab("perfil")}
-            className={`w-full px-3 py-2.5 rounded-xl flex items-center justify-between gap-2 text-left transition-colors cursor-pointer ${
-              tab === "perfil"
-                ? "bg-emerald-500/15 text-emerald-300"
-                : "text-[#d5e0d9] hover:bg-white/[0.05]"
-            }`}
-          >
-            <span className="flex items-center gap-2.5 min-w-0">
-              <PlayerAvatar config={profilePrefs.avatar} size={32} showThemeRing />
-              <span className="min-w-0">
-                <span className="block text-xs font-semibold truncate">
-                  {profilePrefs.displayName || "Mi Perfil"}
-                </span>
-                <span className="block text-[11px] text-[#7c9486] truncate">{me.email}</span>
-              </span>
-            </span>
-            {profilePrefs.jerseyNumber && (
-              <span className="font-mono-num text-xs font-bold text-emerald-400 shrink-0">
-                #{profilePrefs.jerseyNumber}
-              </span>
-            )}
-          </button>
+          <ProfileMenu
+            variant="desktop"
+            displayName={profilePrefs.displayName}
+            email={me.email}
+            jerseyNumber={profilePrefs.jerseyNumber}
+            avatar={profilePrefs.avatar}
+            trophyCount={trophies.length}
+            isProfileTab={tab === "perfil"}
+            activeSection={profileSection}
+            onSelectSection={navigateProfileSection}
+            onLogout={handleLogout}
+          />
 
           <button
             type="button"
             onClick={() => setFeedbackOpen(true)}
-            className="w-full h-9 px-3 rounded-xl flex items-center gap-2.5 text-xs font-medium text-[#9eb0a5] hover:text-white hover:bg-white/[0.04] transition-colors"
+            className="w-full h-9 px-3 rounded-xl flex items-center gap-2.5 text-xs font-medium text-[#9eb0a5] hover:text-white hover:bg-white/[0.04] transition-colors cursor-pointer"
           >
             <IconMessage size={15} />
             <span>Enviar sugerencia</span>
@@ -808,7 +968,7 @@ export default function HomePage() {
           <button
             type="button"
             onClick={() => void handleLogout()}
-            className="w-full h-9 px-3 rounded-xl flex items-center gap-2.5 text-xs font-medium text-[#9eb0a5] hover:text-red-300 hover:bg-red-500/10 transition-colors"
+            className="w-full h-9 px-3 rounded-xl flex items-center gap-2.5 text-xs font-medium text-[#9eb0a5] hover:text-red-300 hover:bg-red-500/10 transition-colors cursor-pointer"
           >
             <IconLogOut size={15} />
             <span>Cerrar sesión</span>
@@ -830,24 +990,23 @@ export default function HomePage() {
           <button
             type="button"
             onClick={() => navigateTab("registrar")}
-            className="h-10 px-3.5 rounded-xl bg-emerald-500 text-black font-semibold text-xs inline-flex items-center gap-1"
+            className="h-10 px-3.5 rounded-xl bg-emerald-500 text-black font-semibold text-xs inline-flex items-center gap-1 cursor-pointer"
           >
             <IconPlus size={14} />
             <span>Partido</span>
           </button>
-          <button
-            type="button"
-            aria-label="Mi Perfil"
-            aria-current={tab === "perfil" ? "page" : undefined}
-            onClick={() => navigateTab("perfil")}
-            className={`w-10 h-10 rounded-full flex items-center justify-center transition-colors ${
-              tab === "perfil"
-                ? "ring-2 ring-emerald-400"
-                : "hover:opacity-90"
-            }`}
-          >
-            <PlayerAvatar config={profilePrefs.avatar} size={36} showThemeRing={tab !== "perfil"} />
-          </button>
+          <ProfileMenu
+            variant="mobile"
+            displayName={profilePrefs.displayName}
+            email={me.email}
+            jerseyNumber={profilePrefs.jerseyNumber}
+            avatar={profilePrefs.avatar}
+            trophyCount={trophies.length}
+            isProfileTab={tab === "perfil"}
+            activeSection={profileSection}
+            onSelectSection={navigateProfileSection}
+            onLogout={handleLogout}
+          />
         </div>
       </header>
 
@@ -893,7 +1052,7 @@ export default function HomePage() {
                   format={format}
                   onFormatChange={setFormat}
                   matchType={matchType}
-                  onMatchTypeChange={setMatchType}
+                  onMatchTypeChange={handleFormMatchTypeChange}
                   goalsScored={goalsScored}
                   onGoalsScoredChange={setGoalsScored}
                   goalsConceded={goalsConceded}
@@ -910,6 +1069,16 @@ export default function HomePage() {
                   onSelfRatingChange={setSelfRating}
                   isMvp={isMvp}
                   onToggleMvp={() => setIsMvp((v) => !v)}
+                  isChampion={isChampion}
+                  onToggleChampion={() => setIsChampion((v) => !v)}
+                  trophyName={trophyName}
+                  onTrophyNameChange={setTrophyName}
+                  trophyStyle={trophyStyle}
+                  onTrophyStyleChange={(s) => {
+                    setTrophyStyleTouched(true);
+                    setTrophyStyle(s);
+                  }}
+                  trophySuggestions={trophyNameSuggestions}
                   notes={notes}
                   onNotesChange={setNotes}
                   saving={savingMatch}
@@ -943,6 +1112,7 @@ export default function HomePage() {
               {tab === "historial" && (
                 <HistoryView
                   items={items}
+                  trophyByMatchId={trophyByMatchId}
                   knownRivals={knownRivals}
                   seasonYears={seasonYears}
                   initialRivalFilter={rivalFilter}
@@ -999,7 +1169,9 @@ export default function HomePage() {
                   myPosition={profilePrefs.defaultPosition}
                   myPreferredFoot={profilePrefs.preferredFoot}
                   myAvatar={profilePrefs.avatar}
-                  onGoProfile={() => navigateTab("perfil")}
+                  onGoProfile={() =>
+                    navigateProfileSection(profilePrefs.displayName.trim() ? "figurita" : "cuenta")
+                  }
                 />
               )}
 
@@ -1009,10 +1181,17 @@ export default function HomePage() {
                   email={me.email}
                   prefs={profilePrefs}
                   items={items}
+                  trophies={trophies}
                   knownRivals={knownRivals}
                   unlockedAchievements={unlockedCount}
                   totalAchievements={activeAchievementDefs.length}
+                  activeSection={profileSection}
+                  onChangeSection={navigateProfileSection}
+                  fmtDate={fmtMatchDate}
                   onSavePrefs={handleSaveProfilePrefs}
+                  onCreateTrophy={handleCreateTrophy}
+                  onUpdateTrophy={handleUpdateTrophy}
+                  onDeleteTrophy={handleDeleteTrophy}
                   onOpenFeedback={() => setFeedbackOpen(true)}
                   onLogout={handleLogout}
                   onAccountDeleted={handleAccountDeleted}
@@ -1059,6 +1238,8 @@ export default function HomePage() {
       <EditMatchModal
         key={editingMatch?.id ?? "closed"}
         match={editingMatch}
+        existingTrophy={editingMatch ? (trophyByMatchId[editingMatch.id] ?? null) : null}
+        trophySuggestions={trophyNameSuggestions}
         ratingColor={ratingColor}
         onClose={() => setEditingMatch(null)}
         onSave={handleSaveEdit}

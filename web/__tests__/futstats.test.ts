@@ -36,6 +36,22 @@ import {
   getAchievementRarityTheme,
   getActiveAchievementDefs,
 } from "../app/components/AchievementsView";
+import {
+  computeSeasonLeaders,
+  DEFAULT_LEADERBOARD_METRIC,
+  enrichLeaderboardEntries,
+  LEADERBOARD_MIN_WINRATE_MATCHES,
+  sortLeaderboard,
+} from "../utils/friendsLeaderboard";
+import type { LeaderboardEntry } from "../services/friends";
+import {
+  extractTrophyNameSuggestions,
+  formatTrophyYears,
+  groupTrophiesForCabinet,
+  normalizeTrophyStyle,
+  trophyGroupKey,
+} from "../utils/trophies";
+import { buildTrophyWritePayload, type Trophy } from "../services/trophies";
 
 function makeMatch(overrides: Partial<Match> & { id: string; date: string }): Match {
   return {
@@ -654,3 +670,201 @@ describe("player avatar & collectible card", () => {
     assert.equal(getFriendComparisonMode("gk", "def"), "mixed");
   });
 });
+
+describe("friends leaderboard", () => {
+  const makeEntry = (
+    overrides: Partial<LeaderboardEntry> & { user_id: string; display_name: string },
+  ): LeaderboardEntry => ({
+    is_me: false,
+    jersey_number: "10",
+    default_position: "mid",
+    preferred_foot: "right",
+    avatar_config: null,
+    avg_rating: 7.8,
+    played: 10,
+    wins: 6,
+    draws: 2,
+    losses: 2,
+    win_rate: 60,
+    goals: 5,
+    assists: 4,
+    mvps: 2,
+    streak: 2,
+    saves: 0,
+    saves_matches: 0,
+    clean_sheets: 3,
+    ...overrides,
+  });
+
+  it("defaults to goals and uses goals-per-game tie-breaker cleanly", () => {
+    assert.equal(DEFAULT_LEADERBOARD_METRIC, "goals");
+    assert.equal(LEADERBOARD_MIN_WINRATE_MATCHES, 3);
+
+    const rows = enrichLeaderboardEntries([
+      makeEntry({ user_id: "u1", display_name: "Lucho", goals: 12, played: 12 }),
+      makeEntry({ user_id: "u2", display_name: "Fede", goals: 12, played: 8, is_me: true }),
+      makeEntry({ user_id: "u3", display_name: "Tomi", goals: 7, played: 10 }),
+    ]);
+
+    const ranked = sortLeaderboard(rows, "goals");
+    assert.deepEqual(
+      ranked.map((r) => [r.displayName, r.rank]),
+      [
+        ["Fede", 1],
+        ["Lucho", 2],
+        ["Tomi", 3],
+      ],
+    );
+  });
+
+  it("enforces the 3-match minimum for win_rate podium and computes season leaders with ties", () => {
+    const rows = enrichLeaderboardEntries([
+      makeEntry({
+        user_id: "rookie",
+        display_name: "Rookie 100%",
+        played: 2,
+        wins: 2,
+        draws: 0,
+        losses: 0,
+        win_rate: 100,
+        goals: 4,
+        assists: 1,
+        mvps: 1,
+      }),
+      makeEntry({
+        user_id: "vet",
+        display_name: "Veterano",
+        played: 14,
+        wins: 10,
+        draws: 2,
+        losses: 2,
+        win_rate: 71,
+        goals: 15,
+        assists: 9,
+        mvps: 5,
+        is_me: true,
+      }),
+      makeEntry({
+        user_id: "co-scorer",
+        display_name: "Goleador B",
+        played: 15,
+        wins: 9,
+        draws: 3,
+        losses: 3,
+        win_rate: 60,
+        goals: 15,
+        assists: 9,
+        mvps: 2,
+      }),
+      makeEntry({
+        user_id: "idle",
+        display_name: "Sin partidos",
+        played: 0,
+        wins: 0,
+        draws: 0,
+        losses: 0,
+        win_rate: 0,
+        goals: 0,
+        assists: 0,
+        mvps: 0,
+      }),
+    ]);
+
+    // Win rate ranking: 2-match 100% rookie must NOT beat 3+ match qualified players
+    const byWinRate = sortLeaderboard(rows, "win_rate");
+    assert.equal(byWinRate[0].displayName, "Veterano");
+    assert.equal(byWinRate[0].rank, 1);
+    assert.equal(byWinRate[0].qualified, true);
+    assert.equal(byWinRate[1].displayName, "Goleador B");
+    assert.equal(byWinRate[1].rank, 2);
+    assert.equal(byWinRate[2].displayName, "Rookie 100%");
+    assert.equal(byWinRate[2].qualified, false);
+    assert.equal(byWinRate[2].rank, null);
+
+    // OVR ranking excludes 0-match player from podium
+    const byOvr = sortLeaderboard(rows, "ovr");
+    const idleRow = byOvr.find((r) => r.displayName === "Sin partidos");
+    assert.ok(idleRow);
+    assert.equal(idleRow.qualified, false);
+    assert.equal(idleRow.rank, null);
+
+    // Season leaders
+    const leaders = computeSeasonLeaders(rows);
+    assert.equal(leaders.goleador?.row.displayName, "Veterano");
+    assert.equal(leaders.goleador?.tiedCount, 1); // tied at 15 goals
+    assert.equal(leaders.asistidor?.row.displayName, "Veterano");
+    assert.equal(leaders.asistidor?.tiedCount, 1); // tied at 9 assists
+    assert.equal(leaders.efectividad?.row.displayName, "Veterano"); // Rookie 100% excluded (<3 PJ)
+    assert.equal(leaders.efectividad?.valueLabel, "71%");
+    assert.equal(leaders.figura?.row.displayName, "Veterano");
+    assert.equal(leaders.figura?.tiedCount, 0);
+  });
+});
+
+describe("trophy cabinet utilities", () => {
+  const makeTrophy = (overrides: Partial<Trophy> & { id: string; name: string; year: number }): Trophy => ({
+    match_id: null,
+    style: "gold",
+    competition_type: "tournament",
+    opponent: null,
+    score_label: null,
+    match_date: null,
+    notes: null,
+    ...overrides,
+  });
+
+  it("formats single, multiple, and contiguous year runs compactly", () => {
+    assert.equal(formatTrophyYears([2026]), "2026");
+    assert.equal(formatTrophyYears([2026, 2024]), "2024, 2026");
+    assert.equal(formatTrophyYears([2024, 2025, 2026]), "2024–26");
+    assert.equal(formatTrophyYears([2022, 2024, 2025, 2026]), "2022, 2024–26");
+    assert.equal(formatTrophyYears([2026, 2026]), "2026");
+  });
+
+  it("groups trophies case/accent-insensitively and validates write payloads", () => {
+    assert.equal(trophyGroupKey("  Copa   América "), "copa america");
+    assert.equal(normalizeTrophyStyle("unknown"), "gold");
+    assert.equal(normalizeTrophyStyle("continental"), "continental");
+
+    const list: Trophy[] = [
+      makeTrophy({ id: "t1", name: "Torneo Apertura", year: 2024, style: "gold" }),
+      makeTrophy({ id: "t2", name: "torneo apertura", year: 2026, style: "continental" }),
+      makeTrophy({ id: "t3", name: "Torneo Apertura", year: 2025, style: "gold" }),
+      makeTrophy({ id: "t4", name: "Copa Nocturna", year: 2026, style: "silver" }),
+    ];
+
+    const groups = groupTrophiesForCabinet(list);
+    assert.equal(groups.length, 2);
+    assert.equal(groups[0].name, "torneo apertura"); // latest year (2026) wins display & style
+    assert.equal(groups[0].style, "continental");
+    assert.equal(groups[0].count, 3);
+    assert.equal(groups[0].yearsLabel, "2024–26");
+    assert.equal(groups[1].name, "Copa Nocturna");
+    assert.equal(groups[1].count, 1);
+
+    const suggestions = extractTrophyNameSuggestions(list);
+    assert.equal(suggestions.length, 2);
+
+    assert.throws(() =>
+      buildTrophyWritePayload({
+        name: "A",
+        style: "gold",
+        year: 2026,
+        competition_type: "tournament",
+      }),
+    );
+
+    const clean = buildTrophyWritePayload({
+      name: "  Liga  F5  ",
+      style: "shield",
+      year: 2026,
+      competition_type: "tournament",
+      opponent: " Los Pibes ",
+    });
+    assert.equal(clean.name, "Liga F5");
+    assert.equal(clean.style, "shield");
+    assert.equal(clean.opponent, "Los Pibes");
+  });
+});
+
+

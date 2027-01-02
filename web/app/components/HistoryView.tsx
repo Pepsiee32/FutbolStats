@@ -9,6 +9,7 @@ import {
   type MatchType,
   type PlayerPosition,
 } from "@/services/matches";
+import type { Trophy } from "@/services/trophies";
 import {
   compareMatchDatesDesc,
   daysSinceMatchDate,
@@ -16,10 +17,19 @@ import {
   monthGroupLabel,
   todayLocalIso,
 } from "@/utils/dates";
-import { IconEdit, IconFilter, IconPlus, IconSearch, IconTrash, IconX } from "./Icons";
+import {
+  IconEdit,
+  IconFilter,
+  IconPlus,
+  IconSearch,
+  IconTrash,
+  IconTrophy,
+  IconX,
+} from "./Icons";
 
 type HistoryViewProps = {
   items: Match[];
+  trophyByMatchId?: Record<string, Trophy>;
   knownRivals: string[];
   seasonYears: number[];
   initialRivalFilter: string;
@@ -43,6 +53,7 @@ function resultClass(result: number | null) {
 
 export default function HistoryView({
   items,
+  trophyByMatchId,
   knownRivals,
   seasonYears,
   initialRivalFilter,
@@ -100,7 +111,8 @@ export default function HistoryView({
         if (q) {
           const opp = (m.opponent ?? "").toLowerCase();
           const notes = (m.notes ?? "").toLowerCase();
-          if (!opp.includes(q) && !notes.includes(q)) return false;
+          const trophyTitle = (trophyByMatchId?.[m.id]?.name ?? "").toLowerCase();
+          if (!opp.includes(q) && !notes.includes(q) && !trophyTitle.includes(q)) return false;
         }
 
         return true;
@@ -108,6 +120,7 @@ export default function HistoryView({
       .sort((a, b) => compareMatchDatesDesc(a.date, b.date));
   }, [
     items,
+    trophyByMatchId,
     search,
     dateRange,
     formatFilter,
@@ -480,6 +493,7 @@ export default function HistoryView({
                     const rating = m.selfRating ?? m.self_rating;
                     const clean = m.position === "gk" && isCleanSheet(m);
                     const isConfirming = confirmDeleteId === m.id;
+                    const matchTrophy = trophyByMatchId?.[m.id];
 
                     return (
                       <li
@@ -488,12 +502,12 @@ export default function HistoryView({
                       >
                         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                           <div className="min-w-0 flex-1">
-                            <div className="flex items-center gap-2 min-w-0">
+                            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 min-w-0">
                               {m.opponent ? (
                                 <button
                                   type="button"
                                   onClick={() => onGoRival(m.opponent!)}
-                                  className="text-base font-semibold text-white hover:text-emerald-400 truncate transition-colors text-left"
+                                  className="text-base font-semibold text-white hover:text-emerald-400 truncate max-w-full transition-colors text-left"
                                 >
                                   {m.opponent}
                                 </button>
@@ -505,6 +519,15 @@ export default function HistoryView({
                               {m.isMvp && (
                                 <span className="text-xs font-semibold text-amber-400 shrink-0">
                                   MVP
+                                </span>
+                              )}
+                              {matchTrophy && (
+                                <span
+                                  title={`Campeón: ${matchTrophy.name}`}
+                                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-400/15 border border-amber-400/35 text-[11px] font-semibold text-amber-300 max-w-[180px] sm:max-w-[240px]"
+                                >
+                                  <IconTrophy size={11} className="shrink-0 text-amber-300" />
+                                  <span className="truncate">Campeón · {matchTrophy.name}</span>
                                 </span>
                               )}
                             </div>

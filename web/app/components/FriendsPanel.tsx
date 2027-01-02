@@ -6,6 +6,7 @@ import {
   SETUP_ERROR,
   type CompareSide,
   type FriendRow,
+  type LeaderboardEntry,
 } from "@/services/friends";
 import { positionLabel, type PlayerPosition } from "@/services/matches";
 import type { PreferredFoot } from "@/services/profile";
@@ -17,7 +18,16 @@ import {
   type PlayerAvatarConfig,
 } from "@/utils/playerCard";
 import ConfirmDialog from "./ConfirmDialog";
-import { IconCheck, IconCopy, IconRefresh, IconTrash, IconUsers } from "./Icons";
+import FriendsLeaderboard from "./FriendsLeaderboard";
+import {
+  IconCheck,
+  IconCopy,
+  IconPlus,
+  IconRefresh,
+  IconTrash,
+  IconTrophy,
+  IconUsers,
+} from "./Icons";
 import PlayerAvatar from "./PlayerAvatar";
 import PlayerCard from "./PlayerCard";
 
@@ -57,6 +67,7 @@ export default function FriendsPanel({
 }: FriendsPanelProps) {
   const [setupMissing, setSetupMissing] = useState(false);
   const [remoteName, setRemoteName] = useState<string | null>(null);
+  const [panelView, setPanelView] = useState<"ranking" | "h2h">("ranking");
   const [compareView, setCompareView] = useState<"bars" | "cards">("bars");
   const [email, setEmail] = useState("");
   const [inviteUrl, setInviteUrl] = useState("");
@@ -66,6 +77,11 @@ export default function FriendsPanel({
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [season, setSeason] = useState<number | "all">("all");
   const [format, setFormat] = useState<number | "all">("all");
+  const [rankingSeason, setRankingSeason] = useState<number | "all">(() => years[0] ?? "all");
+  const [rankingFormat, setRankingFormat] = useState<number | "all">("all");
+  const [leaderboard, setLeaderboard] = useState<LeaderboardEntry[]>([]);
+  const [loadingLeaderboard, setLoadingLeaderboard] = useState(false);
+  const [leaderboardLoaded, setLeaderboardLoaded] = useState(false);
   const [compare, setCompare] = useState<CompareSide[] | null>(null);
   const [busy, setBusy] = useState(false);
   const [comparing, setComparing] = useState(false);
@@ -80,8 +96,12 @@ export default function FriendsPanel({
     const [myName, list] = await Promise.all([friendsApi.myName(), friendsApi.list()]);
     setRemoteName(myName);
     setRows(list);
+    const acceptedList = list.filter((r) => r.status === "accepted");
+    if (acceptedList.length === 0) {
+      setLeaderboard([]);
+      setLeaderboardLoaded(false);
+    }
     setSelectedId((prev) => {
-      const acceptedList = list.filter((r) => r.status === "accepted");
       if (prev && acceptedList.some((r) => r.user_id === prev)) return prev;
       return acceptedList[0]?.user_id ?? null;
     });
@@ -131,6 +151,46 @@ export default function FriendsPanel({
       cancelled = true;
     };
   }, [selectedId, season, format]);
+
+  const acceptedIdsKey = rows
+    .filter((r) => r.status === "accepted")
+    .map((r) => r.user_id)
+    .sort()
+    .join(",");
+
+  useEffect(() => {
+    if (!acceptedIdsKey || panelView !== "ranking") return;
+    let cancelled = false;
+    (async () => {
+      try {
+        setLoadingLeaderboard(true);
+        setError(null);
+        const data = await friendsApi.leaderboard(rankingSeason, rankingFormat, rows);
+        if (!cancelled) setLeaderboard(data);
+      } catch (e: unknown) {
+        if (!cancelled) {
+          setLeaderboard([]);
+          setError(errorMessage(e, "No se pudo cargar el ranking"));
+        }
+      } finally {
+        if (!cancelled) {
+          setLoadingLeaderboard(false);
+          setLeaderboardLoaded(true);
+        }
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [acceptedIdsKey, panelView, rankingSeason, rankingFormat]);
+
+  function handleSelectFriendFromRanking(friendUserId: string) {
+    setSelectedId(friendUserId);
+    setSeason(rankingSeason);
+    setFormat(rankingFormat);
+    setPanelView("h2h");
+  }
 
   async function onInviteByEmail() {
     if (!email.trim() || busy) return;
@@ -412,15 +472,69 @@ export default function FriendsPanel({
         })()
       : [];
 
+  const showRanking = accepted.length > 0 && panelView === "ranking";
+
   return (
     <div className="space-y-6">
-      <div>
-        <h2 className="font-display text-3xl sm:text-4xl font-bold tracking-tight text-white">
-          Amigos y comparativa
-        </h2>
-        <p className="text-sm text-[#8fa196] mt-1">
-          Sumá a tus compañeros de fútbol y compará números por formato o temporada.
-        </p>
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+        <div>
+          <h2 className="font-display text-3xl sm:text-4xl font-bold tracking-tight text-white">
+            Amigos y ranking
+          </h2>
+          <p className="text-sm text-[#8fa196] mt-1">
+            Seguí la tabla de la temporada con tu grupo o compará números mano a mano.
+          </p>
+        </div>
+
+        {accepted.length > 0 && (
+          <div className="flex items-center gap-2 w-full sm:w-auto">
+            <div
+              role="tablist"
+              aria-label="Vista de amigos"
+              className="grid grid-cols-2 sm:inline-flex items-center gap-1 p-1 rounded-xl bg-[#051a0d]/80 border border-white/[0.08] flex-1 sm:flex-none"
+            >
+              <button
+                type="button"
+                role="tab"
+                aria-selected={showRanking}
+                onClick={() => setPanelView("ranking")}
+                className={`px-3 py-2 sm:py-1.5 rounded-lg text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap cursor-pointer ${
+                  showRanking
+                    ? "bg-emerald-500 text-black"
+                    : "text-[#8fa196] hover:text-white"
+                }`}
+              >
+                <IconTrophy size={14} />
+                <span>Ranking</span>
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={!showRanking}
+                onClick={() => setPanelView("h2h")}
+                className={`px-3 py-2 sm:py-1.5 rounded-lg text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap cursor-pointer ${
+                  !showRanking
+                    ? "bg-emerald-500 text-black"
+                    : "text-[#8fa196] hover:text-white"
+                }`}
+              >
+                <IconUsers size={14} />
+                <span>1 vs 1</span>
+              </button>
+            </div>
+
+            {showRanking && (
+              <button
+                type="button"
+                onClick={() => setPanelView("h2h")}
+                className="h-10 sm:h-9 px-3 rounded-xl bg-white/[0.05] hover:bg-white/[0.1] border border-white/[0.08] text-xs font-semibold text-[#d5e0d9] hover:text-white inline-flex items-center gap-1.5 transition-colors shrink-0 whitespace-nowrap cursor-pointer"
+              >
+                <IconPlus size={14} className="text-emerald-400" />
+                <span>Invitar</span>
+              </button>
+            )}
+          </div>
+        )}
       </div>
 
       {error && (
@@ -440,6 +554,42 @@ export default function FriendsPanel({
         </div>
       )}
 
+      {showRanking && incoming.length > 0 && (
+        <div className="rounded-2xl px-4 py-3 bg-emerald-500/[0.08] border border-emerald-500/30 flex items-center justify-between gap-3">
+          <p className="text-xs sm:text-sm text-emerald-200">
+            Tenés{" "}
+            <span className="font-semibold text-white">
+              {incoming.length}{" "}
+              {incoming.length === 1 ? "solicitud pendiente" : "solicitudes pendientes"}
+            </span>{" "}
+            de amistad.
+          </p>
+          <button
+            type="button"
+            onClick={() => setPanelView("h2h")}
+            className="h-8 px-3 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-black text-xs font-semibold transition-colors shrink-0 whitespace-nowrap cursor-pointer"
+          >
+            Revisar
+          </button>
+        </div>
+      )}
+
+      {showRanking ? (
+        <FriendsLeaderboard
+          entries={leaderboard}
+          loading={loadingLeaderboard || !leaderboardLoaded}
+          years={years}
+          season={rankingSeason}
+          onSeasonChange={setRankingSeason}
+          format={rankingFormat}
+          onFormatChange={setRankingFormat}
+          myDisplayName={effectiveName}
+          myJerseyNumber={myJerseyNumber}
+          myPosition={myPosition}
+          myAvatar={myAvatar}
+          onSelectFriend={handleSelectFriendFromRanking}
+        />
+      ) : (
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* Left Column */}
         <div className="lg:col-span-5 space-y-6">
@@ -1044,6 +1194,7 @@ export default function FriendsPanel({
           )}
         </div>
       </div>
+      )}
 
       <ConfirmDialog
         open={Boolean(friendToDelete)}
