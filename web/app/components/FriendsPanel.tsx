@@ -74,6 +74,7 @@ export default function FriendsPanel({
   const [inviteExpiresAt, setInviteExpiresAt] = useState<string | null>(null);
   const [copiedLink, setCopiedLink] = useState(false);
   const [rows, setRows] = useState<FriendRow[]>([]);
+  const [loadingFriends, setLoadingFriends] = useState(true);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [season, setSeason] = useState<number | "all">("all");
   const [format, setFormat] = useState<number | "all">("all");
@@ -122,6 +123,8 @@ export default function FriendsPanel({
         const msg = errorMessage(e, "No se pudieron cargar los amigos");
         if (msg === SETUP_ERROR) setSetupMissing(true);
         else setError(msg);
+      } finally {
+        if (!cancelled) setLoadingFriends(false);
       }
     })();
     return () => {
@@ -574,7 +577,11 @@ export default function FriendsPanel({
         </div>
       )}
 
-      {showRanking ? (
+      {loadingFriends ? (
+        <div className="surface-card rounded-2xl p-10 text-center">
+          <p className="text-sm text-[#8fa196]">Cargando amigos y ranking...</p>
+        </div>
+      ) : showRanking ? (
         <FriendsLeaderboard
           entries={leaderboard}
           loading={loadingLeaderboard || !leaderboardLoaded}
