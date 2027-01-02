@@ -506,12 +506,44 @@ describe("player avatar & collectible card", () => {
     );
 
     const outfieldCard = computeCardFromMatches(outfieldMatches, "fwd", 12);
-    assert.ok(outfieldCard.ovr !== null && outfieldCard.ovr >= 80 && outfieldCard.ovr <= 99);
+    assert.ok(outfieldCard.ovr !== null && outfieldCard.ovr >= 82 && outfieldCard.ovr <= 90);
+    assert.ok(outfieldCard.stats.every((s) => s.value >= 50 && s.value <= 90));
     assert.deepEqual(
       outfieldCard.stats.map((s) => s.code),
       ["GOL", "ASI", "VIC", "PUN", "MVP", "RAC"],
     );
     assert.equal(outfieldCard.unlockedThemes.includes("gold"), true);
+
+    // Regular ~45% win-rate player should comfortably maintain ~80 OVR
+    const regularCard = computeCardFromAggregate({
+      played: 20,
+      wins: 9,
+      draws: 3,
+      losses: 8,
+      win_rate: 45,
+      goals: 12,
+      assists: 8,
+      mvps: 2,
+      streak: 3,
+      avg_rating: 7.0,
+    });
+    assert.ok(regularCard.ovr !== null && regularCard.ovr >= 79 && regularCard.ovr <= 82);
+
+    // Extreme perfect stats must cap strictly at 90 OVR and 90 attributes
+    const maxedOutMatches: Match[] = Array.from({ length: 10 }, (_, idx) =>
+      makeMatch({
+        id: `max-${idx}`,
+        date: `2026-05-${String(idx + 1).padStart(2, "0")}`,
+        result: 1,
+        goals: 5,
+        assists: 4,
+        selfRating: 10,
+        isMvp: true,
+      }),
+    );
+    const maxedCard = computeCardFromMatches(maxedOutMatches, "fwd", 25);
+    assert.equal(maxedCard.ovr, 90);
+    assert.ok(maxedCard.stats.every((s) => s.value <= 90));
 
     const gkMatches: Match[] = Array.from({ length: 6 }, (_, idx) =>
       makeMatch({
@@ -530,7 +562,7 @@ describe("player avatar & collectible card", () => {
       gkCard.stats.map((s) => s.code),
       ["ATA", "CER", "VIC", "PUN", "MVP", "RAC"],
     );
-    assert.ok(gkCard.ovr !== null && gkCard.ovr >= 82);
+    assert.ok(gkCard.ovr !== null && gkCard.ovr >= 84 && gkCard.ovr <= 90);
 
     const aggCard = computeCardFromAggregate({
       played: 10,
@@ -544,8 +576,8 @@ describe("player avatar & collectible card", () => {
       streak: 3,
       avg_rating: 8.1,
     });
-    assert.ok(aggCard.ovr !== null && aggCard.ovr >= 75 && aggCard.ovr <= 99);
-    assert.equal(getUnlockedCardThemes(92, 42, 22).includes("legend"), true);
+    assert.ok(aggCard.ovr !== null && aggCard.ovr >= 82 && aggCard.ovr <= 90);
+    assert.equal(getUnlockedCardThemes(89, 10, 0).includes("legend"), true);
 
     const gkAggCard = computeCardFromAggregate(
       {
@@ -569,7 +601,7 @@ describe("player avatar & collectible card", () => {
       gkAggCard.stats.map((s) => s.code),
       ["ATA", "CER", "VIC", "PUN", "MVP", "RAC"],
     );
-    assert.ok(gkAggCard.ovr !== null && gkAggCard.ovr >= 82);
+    assert.ok(gkAggCard.ovr !== null && gkAggCard.ovr >= 84 && gkAggCard.ovr <= 90);
 
     assert.equal(sanitizeAvatarConfig({ accessory: "gloves" }).accessory, "gloves");
     assert.equal(sanitizeAvatarConfig({ accessory: "snood" }).accessory, "snood");

@@ -225,7 +225,7 @@ export const CARD_THEMES: ReadonlyArray<CardThemeSpec> = [
     id: "silver",
     label: "Plata",
     subtitle: "Titular",
-    unlockRequirement: "5 partidos, OVR 72+ o 5 logros",
+    unlockRequirement: "5 partidos, OVR 78+ o 5 logros",
     bgTop: "#334155",
     bgMid: "#1e293b",
     bgBottom: "#0f172a",
@@ -242,7 +242,7 @@ export const CARD_THEMES: ReadonlyArray<CardThemeSpec> = [
     id: "gold",
     label: "Oro",
     subtitle: "Figura",
-    unlockRequirement: "15 partidos, OVR 80+ o 10 logros",
+    unlockRequirement: "15 partidos, OVR 82+ o 10 logros",
     bgTop: "#5c430d",
     bgMid: "#3b2a08",
     bgBottom: "#1e1504",
@@ -276,7 +276,7 @@ export const CARD_THEMES: ReadonlyArray<CardThemeSpec> = [
     id: "legend",
     label: "Leyenda",
     subtitle: "Ícono",
-    unlockRequirement: "40 partidos, OVR 91+ o 20 logros",
+    unlockRequirement: "40 partidos, OVR 89+ o 20 logros",
     bgTop: "#1c1917",
     bgMid: "#141210",
     bgBottom: "#090807",
@@ -552,7 +552,7 @@ export type PlayerCardMetrics = {
   recommendedTheme: CardThemeId;
 };
 
-function clampStat(val: number, min = 38, max = 99): number {
+function clampStat(val: number, min = 50, max = 90): number {
   return Math.max(min, Math.min(max, Math.round(val)));
 }
 
@@ -564,16 +564,16 @@ export function getUnlockedCardThemes(
   const unlocked: CardThemeId[] = ["emerald", "bronze"];
   const score = ovr ?? 0;
 
-  if (played >= 5 || score >= 72 || unlockedAchievements >= 5) {
+  if (played >= 5 || score >= 78 || unlockedAchievements >= 5) {
     unlocked.push("silver");
   }
-  if (played >= 15 || score >= 80 || unlockedAchievements >= 10) {
+  if (played >= 15 || score >= 82 || unlockedAchievements >= 10) {
     unlocked.push("gold");
   }
   if (played >= 25 || score >= 86 || unlockedAchievements >= 15) {
     unlocked.push("epic");
   }
-  if (played >= 40 || score >= 91 || unlockedAchievements >= 20) {
+  if (played >= 40 || score >= 89 || unlockedAchievements >= 20) {
     unlocked.push("legend");
   }
   return unlocked;
@@ -664,17 +664,17 @@ export function computeCardFromMatches(
 
   const isGk = position === "gk";
 
-  const vicStat = clampStat(42 + winRate * 0.56);
-  const punStat = clampStat(avgRating * 9.8);
-  const mvpStat = clampStat(48 + Math.min(1, mvpRate * 1.4) * 50);
-  const racStat = clampStat(46 + Math.min(1, bestWinStreak / 8) * 52);
+  const vicStat = clampStat(60 + winRate * 0.3);
+  const punStat = clampStat(45 + avgRating * 4.5);
+  const mvpStat = clampStat(60 + Math.min(1, mvpRate * 1.4) * 30);
+  const racStat = clampStat(60 + Math.min(1, bestWinStreak / 8) * 30);
 
   let stats: PlayerCardMetrics["stats"];
   let rawOvr: number;
 
   if (isGk) {
-    const ataStat = clampStat(48 + Math.min(1, savesPg / 9) * 50);
-    const cerStat = clampStat(44 + Math.min(1, cleanRate * 1.45) * 54);
+    const ataStat = clampStat(60 + Math.min(1, savesPg / 9) * 30);
+    const cerStat = clampStat(58 + Math.min(1, cleanRate * 1.45) * 32);
     stats = [
       { code: "ATA", label: "Atajadas", value: ataStat },
       { code: "CER", label: "Arco en 0", value: cerStat },
@@ -684,15 +684,15 @@ export function computeCardFromMatches(
       { code: "RAC", label: "Mejor racha", value: racStat },
     ];
     rawOvr =
-      58 +
-      (winRate / 100) * 13 +
-      ((avgRating - 4) / 6) * 12 +
-      Math.min(1, cleanRate * 1.3) * 7 +
-      Math.min(1, savesPg / 8) * 5 +
-      Math.min(1, mvpRate * 1.5) * 4;
+      72 +
+      (winRate / 100) * 6.5 +
+      ((avgRating - 4) / 6) * 5.5 +
+      Math.min(1, cleanRate * 1.3) * 2.5 +
+      Math.min(1, savesPg / 8) * 2.0 +
+      Math.min(1, mvpRate * 1.5) * 1.5;
   } else {
-    const golStat = clampStat(42 + Math.min(1, gpg / 2.2) * 56);
-    const asiStat = clampStat(42 + Math.min(1, apg / 1.5) * 56);
+    const golStat = clampStat(58 + Math.min(1, gpg / 2.2) * 32);
+    const asiStat = clampStat(58 + Math.min(1, apg / 1.5) * 32);
     stats = [
       { code: "GOL", label: "Goles", value: golStat },
       { code: "ASI", label: "Asistencias", value: asiStat },
@@ -703,16 +703,16 @@ export function computeCardFromMatches(
     ];
     const impactPg = gpg + apg * 0.7;
     rawOvr =
-      58 +
-      (winRate / 100) * 13 +
-      ((avgRating - 4) / 6) * 12 +
-      Math.min(1, impactPg / 2.6) * 11 +
-      Math.min(1, mvpRate * 1.5) * 5;
+      72 +
+      (winRate / 100) * 6.5 +
+      ((avgRating - 4) / 6) * 5.5 +
+      Math.min(1, impactPg / 2.2) * 4.0 +
+      Math.min(1, mvpRate * 1.5) * 2.0;
   }
 
-  // Smooth sample-size confidence so 1 match cannot hit 99 OVR
+  // Smooth sample-size confidence so 1 match cannot hit 90 OVR immediately
   const confidence = Math.min(1, played / 5);
-  const ovr = clampStat(64 * (1 - confidence) + rawOvr * confidence, 58, 99);
+  const ovr = clampStat(76 * (1 - confidence) + rawOvr * confidence, 68, 90);
   const unlockedThemes = getUnlockedCardThemes(ovr, played, unlockedAchievements);
   const recommendedTheme = unlockedThemes[unlockedThemes.length - 1] ?? "emerald";
 
@@ -780,17 +780,17 @@ export function computeCardFromAggregate(
         ? Math.min(9.2, 6.2 + (winRate / 100) * 1.5 + Math.min(1.5, cleanRate * 1.2 + (savesPg / 8) * 0.7))
         : Math.min(9.2, 6.2 + (winRate / 100) * 1.6 + Math.min(1.4, (gpg + apg * 0.6) * 0.55));
 
-  const vicStat = clampStat(42 + winRate * 0.56);
-  const punStat = clampStat(avgRating * 9.8);
-  const mvpStat = clampStat(48 + Math.min(1, mvpRate * 1.4) * 50);
-  const racStat = clampStat(46 + Math.min(1, agg.streak / 6) * 52);
+  const vicStat = clampStat(60 + winRate * 0.3);
+  const punStat = clampStat(45 + avgRating * 4.5);
+  const mvpStat = clampStat(60 + Math.min(1, mvpRate * 1.4) * 30);
+  const racStat = clampStat(60 + Math.min(1, agg.streak / 6) * 30);
 
   let stats: PlayerCardMetrics["stats"];
   let rawOvr: number;
 
   if (isGk) {
-    const ataStat = clampStat(48 + Math.min(1, savesPg / 9) * 50);
-    const cerStat = clampStat(44 + Math.min(1, cleanRate * 1.45) * 54);
+    const ataStat = clampStat(60 + Math.min(1, savesPg / 9) * 30);
+    const cerStat = clampStat(58 + Math.min(1, cleanRate * 1.45) * 32);
     stats = [
       { code: "ATA", label: "Atajadas", value: ataStat },
       { code: "CER", label: "Arco en 0", value: cerStat },
@@ -800,15 +800,15 @@ export function computeCardFromAggregate(
       { code: "RAC", label: "Racha", value: racStat },
     ];
     rawOvr =
-      58 +
-      (winRate / 100) * 13 +
-      ((avgRating - 4) / 6) * 12 +
-      Math.min(1, cleanRate * 1.3) * 7 +
-      Math.min(1, savesPg / 8) * 5 +
-      Math.min(1, mvpRate * 1.5) * 4;
+      72 +
+      (winRate / 100) * 6.5 +
+      ((avgRating - 4) / 6) * 5.5 +
+      Math.min(1, cleanRate * 1.3) * 2.5 +
+      Math.min(1, savesPg / 8) * 2.0 +
+      Math.min(1, mvpRate * 1.5) * 1.5;
   } else {
-    const golStat = clampStat(42 + Math.min(1, gpg / 2.2) * 56);
-    const asiStat = clampStat(42 + Math.min(1, apg / 1.5) * 56);
+    const golStat = clampStat(58 + Math.min(1, gpg / 2.2) * 32);
+    const asiStat = clampStat(58 + Math.min(1, apg / 1.5) * 32);
     stats = [
       { code: "GOL", label: "Goles", value: golStat },
       { code: "ASI", label: "Asistencias", value: asiStat },
@@ -819,15 +819,15 @@ export function computeCardFromAggregate(
     ];
     const impactPg = gpg + apg * 0.7;
     rawOvr =
-      58 +
-      (winRate / 100) * 13 +
-      ((avgRating - 4) / 6) * 12 +
-      Math.min(1, impactPg / 2.6) * 11 +
-      Math.min(1, mvpRate * 1.5) * 5;
+      72 +
+      (winRate / 100) * 6.5 +
+      ((avgRating - 4) / 6) * 5.5 +
+      Math.min(1, impactPg / 2.2) * 4.0 +
+      Math.min(1, mvpRate * 1.5) * 2.0;
   }
 
   const confidence = Math.min(1, played / 5);
-  const ovr = clampStat(64 * (1 - confidence) + rawOvr * confidence, 58, 99);
+  const ovr = clampStat(76 * (1 - confidence) + rawOvr * confidence, 68, 90);
   const unlockedThemes = getUnlockedCardThemes(ovr, played, 0);
 
   return {
